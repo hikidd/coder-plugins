@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+artifacts/
+.test-runtime/
+.playwright-cli/
+__pycache__/
+*.py[cod]
+*.sock
+.env
+.env.*

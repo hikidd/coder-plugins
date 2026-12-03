@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dsh-coder 0.3.9 · 工作区配色对照</title>
+<style>
+:root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #272b34; background: #f5f6f8; }
+* { box-sizing: border-box; }
+body { max-width: 1480px; margin: auto; padding: 32px 24px; }
+h1 { margin: 8px 0 12px; font-size: 28px; letter-spacing: -.7px; }
+h2 { margin: 0; font-size: 16px; }
+p { color: #586273; line-height: 1.8; margin: 8px 0; }
+.eyebrow { font: 12px/1.5 ui-monospace, monospace; color: #586273; }
+.palette { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 16px; margin-top: 28px; }
+article { min-width: 0; background: #fff; border: 1px solid #d2d8e2; border-radius: 12px; overflow: hidden; }
+article header { display: flex; align-items: center; gap: 10px; padding: 16px; }
+.index { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid #d2d8e2; border-radius: 50%; font-size: 12px; color: #586273; }
+.sample { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; min-height: 86px; padding: 18px 16px; border-top: 1px solid #e3e6ed; }
+.sample > div { display: flex; flex-direction: column; gap: 10px; }
+.sample small { font-size: 11px; color: #586273; }
+.sample code { font-size: 12px; color: #586273; }
+.dark { background: #242d3b; }
+.dark small, .dark code { color: #c1cedf; }
+.badge { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; width: fit-content; padding: 6px 9px; border-radius: 5px; color: var(--ink, #fff); background: var(--light); font-size: 12px; font-weight: 600; }
+.dark .badge { background: var(--dark, var(--light)); }
+.badge svg { width: 14px; height: 14px; flex-shrink: 0; }
+.color-0 { --light: #2563eb; }
+.color-1 { --light: #c2410c; }
+.color-2 { --light: #15803d; }
+.color-3 { --light: #c02683; }
+.color-4 { --light: #d49a00; --dark: #bb8700; --ink: #211a00; }
+.color-5 { --light: #6b21a8; --dark: #7c21c0; }
+.color-6 { --light: #00839d; }
+.color-7 { --light: #dc2626; }
+.color-8 { --light: #784b2c; }
+.color-9 { --light: #a3e635; --ink: #1a2e05; }
+.notes { margin-top: 22px; padding: 16px 20px; border-left: 3px solid #d2d8e2; }
+.notes p { font-size: 13px; }
+.demo { margin-top: 36px; border: 1px solid #d2d8e2; border-radius: 14px; padding: 22px; background: #e7e9ef; }
+.demo > p { margin-top: 12px; font-size: 13px; }
+.demo footer { padding-top: 18px; margin-top: 22px; border-top: 1px solid #c9d0db; color: #586273; font-size: 11px; }
+.notices { margin-top: 10px; }
+.notices > summary { display: flex; align-items: center; justify-content: center; margin-left: auto; width: 32px; height: 32px; border-radius: 50%; color: #586273; cursor: pointer; list-style: none; }
+.notices > summary::-webkit-details-marker { display: none; }
+.notices > summary:hover, .notices[open] > summary { color: #9b5c08; background: #fff6e5; }
+.notices > summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.notices > summary svg { width: 20px; height: 20px; }
+.notice-content { margin-top: 8px; padding: 16px; border: 1px solid #d2d8e2; border-radius: 8px; background: #fff; }
+.notice-content h3 { margin: 0 0 12px; font-size: 13px; }
+.notice-content strong { display: block; font-size: 12px; }
+.notice-content p { font-size: 12px; }
+.symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
+@media (max-width: 780px) { .palette { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 520px) { body { padding: 24px 16px; } h1 { font-size: 24px; } .palette { grid-template-columns: 1fr; } .demo { padding: 16px; } }
+@media (forced-colors: active) { .badge { border: 1px solid ButtonText; } }
+</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="folder" viewBox="0 0 24 24"><path d="M3 7V4h6l3 3h9v13H3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol></svg>
+<header>
+  <span class="eyebrow">DSH-CODER / 0.3.9</span>
+  <h1>工作区配色对照</h1>
+  <p>0.3.9 历史开发预览。1.0.0 已调整金色、青柠色并统一白字，提示位置也已变更；当前界面以 README 和 1.0.0 更新说明为准。</p>
+</header>
+<main>
+<section class="palette" aria-label="十种工作区标签颜色">
+  <article class="color-0"><header><span class="index">1</span><h2>蓝色</h2></header>
+    <div class="sample"><div><small>亮色背景</small><span class="badge" title="蓝色 #2563EB"><svg aria-hidden="true"><use href="#folder"/></svg>coder-plus</span></div><code>#2563EB</code></div>
+    <div class="sample dark"><div><small>暗色背景</small><span class="badge" title="蓝色 #2563EB"><svg aria-hidden="true"><use href="#folder"/></svg>coder-plus</span></div><code>#2563EB</code></div>
+  </article>
+  <article class="color-1"><header><span class="index">2</span><h2>橙色</h2></header>
+    <div class="sample"><div><small>亮色背景</small><span class="badge" title="橙色 #C2410C"><svg aria-hidden="true"><use href="#folder"/></svg>coze-1</span></div><code>#C2410C</code></div>
+    <div class="sample dark"><div><small>暗色背景</small><span class="badge" title="橙色 #C2410C"><svg aria-hidden="true"><use href="#folder"/></svg>coze-1</span></div><code>#C2410C</code></div>
+  </article>
+  <article class="color-2"><header><span class="index">3</span><h2>绿色</h2></header>
+    <div class="sample"><div><small>亮色背景</small><span class="badge" title="绿色 #15803D"><svg aria-hidden="true"><use href="#folder"/></svg>dsh-plugin</span></div><code>#15803D</code></div>
+    <div class="sample dark"><div><small>暗色背景</small><span class="badge" title="绿色 #15803D"><svg aria-hidden="true"><use href="#folder"/></svg>dsh-plugin</span></div><code>#15803D</code></div>
+  </article>
+  <article class="color-3"><header><span class="index">4</span><h2>玫红色</h2></header>
+    <div class="sample"><div><small>亮色背景</small><span class="badge" title="玫红色 #C02683"><svg aria-hidden="true"><use href="#folder"/></svg>oracle-control</span></div><code>#C02683</code></div>
+    <div class="sample dark"><div><small>暗色背景</small><span class="badge" title="玫红色 #C02683"><svg aria-hidden="true"><use href="#folder"/></svg>oracle-control</span></div><code>#C02683</code></div>
+  </article>
+  <article class="color-4"><header><span class="index">5</span><h2>金黄色</h2></header>
+    <div class="sample"><div><small>亮色背景 · 深色文字</small><span class="badge" title="金黄色 #D49A00"><svg aria-hidden="true"><use href="#folder"/></svg>shadcn</span></div><code>#D49A00</code></div>
+    <div class="sample dark"><div><small>暗色背景 · 深色文字</small><span class="badge" title="金黄色 #BB8700"><svg aria-hidden="true"><use href="#folder"/></svg>shadcn</span></div><code>#BB8700</code></div>
+  </article>
+  <article class="color-5"><header><span class="index">6</span><h2>紫色</h2></header>
+    <div class="sample"><div><small>亮色背景</small><span class="badge" title="紫色 #6B21A8"><svg aria-hidden="true"><use href="#folder"/></svg>aidp-1</span></div><code>#6B21A8</code></div>
+    <div class="sample dark"><div><small>暗色背景</small><span class="badge" title="紫色 #7C21C0"><svg aria-hidden="true"><use href="#folder"/></svg>aidp-1</span></div><code>#7C21C0</code></div>
+  </article>
+  <article class="color-6"><header><span class="index">7</span><h2>青色</h2></header>
+    <div class="sample"><div><small>亮色背景</small><span class="badge" title="青色 #00839D"><svg aria-hidden="true"><use href="#folder"/></svg>aipm-1</span></div><code>#00839D</code></div>
+    <div class="sample dark"><div><small>暗色背景</small><span class="badge" title="青色 #00839D"><svg aria-hidden="true"><use href="#folder"/></svg>aipm-1</span></div><code>#00839D</code></div>
+  </article>
+  <article class="color-7"><header><span class="index">8</span><h2>红色</h2></header>
+    <div class="sample"><div><small>亮色背景</small><span class="badge" title="红色 #DC2626"><svg aria-hidden="true"><use href="#folder"/></svg>coze-2</span></div><code>#DC2626</code></div>
+    <div class="sample dark"><div><small>暗色背景</small><span class="badge" title="红色 #DC2626"><svg aria-hidden="true"><use href="#folder"/></svg>coze-2</span></div><code>#DC2626</code></div>
+  </article>
+  <article class="color-8"><header><span class="index">9</span><h2>棕色</h2></header>
+    <div class="sample"><div><small>亮色背景</small><span class="badge" title="棕色 #784B2C"><svg aria-hidden="true"><use href="#folder"/></svg>aidp-6</span></div><code>#784B2C</code></div>
+    <div class="sample dark"><div><small>暗色背景</small><span class="badge" title="棕色 #784B2C"><svg aria-hidden="true"><use href="#folder"/></svg>aidp-6</span></div><code>#784B2C</code></div>
+  </article>
+  <article class="color-9"><header><span class="index">10</span><h2>柠檬绿</h2></header>
+    <div class="sample"><div><small>亮色背景</small><span class="badge" title="柠檬绿 #A3E635"><svg aria-hidden="true"><use href="#folder"/></svg>aipm-6</span></div><code>#A3E635</code></div>
+    <div class="sample dark"><div><small>暗色背景</small><span class="badge" title="柠檬绿 #A3E635"><svg aria-hidden="true"><use href="#folder"/></svg>aipm-6</span></div><code>#A3E635</code></div>
+  </article>
+</section>
+<aside class="notes" aria-label="颜色分配规则">
+  <p>同一工作区的会话使用同一种颜色；不同工作区依次领取未占用颜色，筛选与排序不会改变已有颜色。示例名称仅展示标签样式，实际分配取决于工作区出现顺序。</p>
+  <p>超过十个已分配工作区后使用中性标签，保留名称辨认，不循环撞色。颜色不代表就绪、处理中或异常等状态。</p>
+</aside>
+<section class="demo" aria-label="底部提示交互预览">
+  <h2>底部提示交互预览</h2>
+  <p>提示放在页脚之后。默认只有右下角的小图标，点击展开，再点一次收起；也支持 Tab 聚焦后按 Enter 或空格。</p>
+  <footer>页面底部 · v0.3.9</footer>
+  <details class="notices">
+    <summary aria-label="查看工作区与读取提示（1 条）" title="工作区与读取提示"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 7v6 M12 17h.01 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg></summary>
+    <div class="notice-content"><h3>工作区与读取提示</h3><strong>sunguanjun/coze-1 · main</strong><p>已读取，未发现 claude-1～claude-5 会话</p></div>
+  </details>
+</section>
+</main>
+</body>
+</html>

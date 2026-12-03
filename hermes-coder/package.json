@@ -1,0 +1,38 @@
+{
+  "name": "hermes-coder",
+  "version": "1.1.9",
+  "description": "管理 Coder 工作区、监控会话状态并连接持久终端，支持通过 Hermes 对话协同操作。",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:hikidd/hermes-coder",
+  "engines": {
+    "node": ">=24.9.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:browser-fixture": "node scripts/build-browser-fixture.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "test:integration": "tsx --test tests/integration/*.test.ts",
+    "test:python": ".venv/bin/python -I scripts/test-python.py",
+    "check": "npm run typecheck && npm test && npm run build",
+    "pack:current": "node scripts/pack-current.mjs",
+    "mock:coder": "tsx tests/fixtures/mock-coder.ts"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/headless": "6.0.0",
+    "@xterm/xterm": "6.0.0",
+    "ws": "8.22.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.27.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

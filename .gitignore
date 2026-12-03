@@ -1,0 +1,15 @@
+**/node_modules/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/artifacts/
+**/.test-runtime/
+**/test-results/
+**/coverage/
+**/.env
+**/.env.*
+**/*.log
+**/*.sock
+**/plugin-data/
+**/upload-key
+**/credentials.json

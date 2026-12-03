@@ -1,0 +1,83 @@
+name: 构建 DSH 安装包并创建 Release
+
+on:
+  push:
+    tags:
+      - 'dsh-coder-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: dsh-coder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
+          cache: npm
+          cache-dependency-path: dsh-coder/package-lock.json
+      - name: 校验 tag 与包版本
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+            if (process.env.RELEASE_TAG !== `dsh-coder-v${version}`) {
+              throw new Error("tag 与 dsh-coder/package.json 版本不一致");
+            }
+          '
+      - name: 从公共 npm 安装依赖
+        run: npm ci --ignore-scripts --registry=https://registry.npmjs.org/ --no-audit --fund=false
+      - name: 类型检查、源码测试与构建
+        run: npm run check
+      - name: 生成本地安装包
+        run: npm run pack:current
+      - name: 校验安装包
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          python3 -I scripts/verify-package.py "artifacts/dsh-coder-${version}.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dsh-install-package
+          path: |
+            dsh-coder/artifacts/dsh-coder-*.tgz
+            dsh-coder/artifacts/dsh-coder-*.tgz.sha256
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dsh-install-package
+          path: release-assets
+      - name: 创建带 tgz 和 SHA256 的 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          下载 tgz 及对应 .sha256 文件，在本地校验后运行：
+
+          ```sh
+          sha256sum -c dsh-coder-VERSION.tgz.sha256
+          dsh plugin --profile YOUR_PROFILE add /absolute/path/dsh-coder-VERSION.tgz
+          ```
+
+          安装与 Coder 核心功能不需要文件上传 key。可选上传工具固定对接 https://dump.kidd.one；仓库不提供或分发 key，启用上传须另行取得该服务认可的有效授权。缺失或本地格式无效的上传配置返回 transfer_not_configured；格式通过但被远端拒绝时返回 transfer_failed。其他服务需要额外适配。
+          NOTES
+          gh release create "$RELEASE_TAG" release-assets/*.tgz release-assets/*.tgz.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$RELEASE_TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
