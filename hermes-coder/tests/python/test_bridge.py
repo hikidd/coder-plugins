@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import socket
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -72,6 +73,11 @@ class RuntimeTests(unittest.TestCase):
     def test_real_node_reuse_permissions_and_cleanup(self):
         first, second = self.instance(), self.instance()
         value = first.ensure()
+        directory = self.home / 'plugin-data' / 'hermes-coder'
+        name = hashlib.sha256(str(directory).encode()).hexdigest()[:24]
+        self.assertEqual(Path(value['socket']), directory / 'run' / f'{name}.sock')
+        self.assertLess(len(os.fsencode(value['socket'])), 100)
+        self.assertFalse(first.legacy_socket_root.exists())
         self.assertEqual(value['pid'], second.ensure()['pid'])
         self.assertEqual(len(second.read_metadata()['clients']), 2)
         for path, mode in ((first.directory, 0o700), (first.socket_root, 0o700),
@@ -170,6 +176,87 @@ class RuntimeTests(unittest.TestCase):
         (root / 'lib').mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / 'lib' / 'host.mjs', root / 'lib' / 'host.mjs')
         return root
+
+    def test_socket_path_limit_counts_bytes(self):
+        home = self.home / ('汉' * 8)
+        instance = bridge.Runtime(home)
+        primary = instance.directory / 'run' / instance.socket_name
+        self.assertLess(len(str(primary)), 100)
+        self.assertGreaterEqual(len(os.fsencode(primary)), 100)
+        self.assertEqual(instance.socket, Path('/tmp') / f'hermes-coder-{os.getuid()}' / primary.name)
+
+    def test_long_profile_uses_fixed_tmp_fallback(self):
+        home = Path(self.temp.name) / 'hc' / 'profiles' / 'coder-manager'
+        scratch = home / 'cache' / 'scratch'
+        scratch.mkdir(parents=True)
+        with mock.patch.dict(os.environ, {'TMPDIR': str(scratch)}), \
+             mock.patch.object(bridge.tempfile, 'gettempdir', return_value=str(scratch)):
+            first, second = bridge.Runtime(home), bridge.Runtime(home)
+            self.instances.extend((first, second))
+            name = hashlib.sha256(str(first.directory).encode()).hexdigest()[:24] + '.sock'
+            primary = first.directory / 'run' / name
+            expected = Path('/tmp') / f'hermes-coder-{os.getuid()}' / name
+            self.assertGreaterEqual(len(os.fsencode(primary)), 100)
+            self.assertLess(len(os.fsencode(expected)), 100)
+            self.assertIn(expected.parent, first._socket_roots())
+
+            value = first.ensure()
+            self.assertEqual(Path(value['socket']), expected)
+            self.assertEqual(second.read_metadata(), value)
+            self.assertEqual(second.ensure()['pid'], value['pid'])
+            self.assertTrue(second.probe(value))
+            self.assertEqual(stat.S_IMODE(expected.parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(expected.stat().st_mode), 0o600)
+            self.assertFalse(primary.parent.exists())
+            self.assertFalse(first.legacy_socket_root.exists())
+            second.close()
+            first.close()
+            self.assertFalse(expected.exists())
+
+    def test_unresponsive_core_is_killed_and_restarted(self):
+        root = self.copy_root(self.home / 'plugins' / bridge.PLUGIN_ID)
+        instance = self.instance(root)
+        value = instance.ensure()
+        old_child = instance.child
+        os.kill(old_child.pid, signal.SIGSTOP)
+        _, status = os.waitpid(old_child.pid, os.WUNTRACED)
+        self.assertTrue(os.WIFSTOPPED(status))
+        try:
+            with mock.patch.object(bridge.signal, 'pidfd_send_signal', wraps=signal.pidfd_send_signal) as send:
+                replacement = instance.ensure()
+            self.assertEqual([call.args[1] for call in send.call_args_list], [signal.SIGTERM, signal.SIGKILL])
+            self.assertEqual(old_child.wait(timeout=5), -signal.SIGKILL)
+            self.assertNotEqual(replacement['pid'], value['pid'])
+            self.assertTrue(instance.probe(replacement))
+        finally:
+            if old_child.poll() is None:
+                old_child.kill()
+                old_child.wait(timeout=5)
+
+    def test_missing_socket_rejects_mismatched_process_identity(self):
+        installed = self.copy_root(self.home / 'plugins' / bridge.PLUGIN_ID)
+        foreign = self.copy_root(Path(self.temp.name) / 'other-home' / 'plugins' / bridge.PLUGIN_ID)
+        for case, root in (('start', installed), ('node', installed), ('host', foreign)):
+            with self.subTest(case=case):
+                owner = self.instance(root)
+                value = owner.ensure()
+                owner.socket.unlink()
+                if case == 'start':
+                    value['start'] = str(int(value['start']) + 1)
+                elif case == 'node':
+                    value.update(pid=os.getpid(), start=bridge._process_start(os.getpid()))
+                bridge._atomic_json(owner.metadata, value)
+                before = owner.metadata.read_bytes()
+                with mock.patch.object(bridge.signal, 'pidfd_send_signal') as send:
+                    with self.assertRaises(bridge.BridgeError) as error:
+                        self.instance(installed).ensure()
+                    self.assertEqual(error.exception.code, 'runtime_unavailable')
+                    send.assert_not_called()
+                self.assertIsNone(owner.child.poll())
+                self.assertEqual(owner.metadata.read_bytes(), before)
+                owner.child.terminate()
+                owner.child.wait(timeout=5)
+                owner.metadata.unlink()
 
     def test_different_roots_share_stable_socket(self):
         default = self.copy_root(Path(self.temp.name) / 'first')
@@ -315,7 +402,8 @@ class RuntimeTests(unittest.TestCase):
         with instance.locked():
             pass
         name = hashlib.sha256(f'{instance.directory}:{instance.root}'.encode()).hexdigest()[:24]
-        legacy = instance.socket_root / (name + '.sock')
+        instance.legacy_socket_root.mkdir(mode=0o700)
+        legacy = instance.legacy_socket_root / (name + '.sock')
         for present in (True, False):
             with self.subTest(socket_present=present):
                 server = socket.socket(socket.AF_UNIX)
@@ -353,11 +441,34 @@ class RuntimeTests(unittest.TestCase):
              mock.patch.dict(os.environ, {'TMPDIR': str(launch_tmp)}):
             owner = bridge.Runtime(home, root)
             self.instances.append(owner)
+            name = owner.socket.name
             if kind == 'legacy':
-                name = hashlib.sha256(f'{owner.directory}:{root}'.encode()).hexdigest()[:24]
-                owner.socket = owner.socket_root / (name + '.sock')
+                name = hashlib.sha256(f'{owner.directory}:{root}'.encode()).hexdigest()[:24] + '.sock'
+            owner.legacy_socket_root.mkdir(mode=0o700)
+            owner.socket = owner.legacy_socket_root / name
             value = owner.ensure()
         return owner, value, launch, profile_tmp
+
+    def test_removed_legacy_scratch_is_recovered_in_persistent_run(self):
+        owner, value, launch, profile_tmp = self.launch_scratch_sidecar()
+        with mock.patch.object(bridge.tempfile, 'gettempdir', return_value=str(profile_tmp)):
+            instance = bridge.Runtime(owner.home, owner.root)
+            self.instances.append(instance)
+            self.assertEqual(instance.ensure(), value)
+            self.assertTrue(instance.borrowed)
+            shutil.rmtree(Path(value['socket']).parent)
+            self.assertIsNone(owner.child.poll())
+            replacement = instance.ensure()
+        self.assertEqual(owner.child.wait(timeout=5), 0)
+        self.assertNotEqual(replacement['pid'], value['pid'])
+        self.assertEqual(Path(replacement['socket']), instance.directory / 'run' / Path(value['socket']).name)
+        self.assertTrue(instance.probe(replacement))
+        for scratch in (launch / 'cache' / 'scratch', profile_tmp):
+            self.assertFalse((scratch / f'hermes-coder-{os.getuid()}').exists())
+        instance.close()
+        self.assertEqual(instance.child.wait(timeout=5), 0)
+        self.assertFalse(instance.socket.exists())
+        self.assertFalse(instance.metadata.exists())
 
     def test_launch_scratch_reuse_with_different_profile_tmpdir(self):
         for kind in ('stable', 'legacy'):
@@ -463,7 +574,8 @@ class RuntimeTests(unittest.TestCase):
                 owner = bridge.Runtime(home, root)
                 self.instances.append(owner)
                 name = hashlib.sha256(f'{owner.directory}:{root}'.encode()).hexdigest()[:24]
-                owner.socket = owner.socket_root / (name + '.sock')
+                owner.legacy_socket_root.mkdir(mode=0o700, exist_ok=True)
+                owner.socket = owner.legacy_socket_root / (name + '.sock')
                 value = owner.ensure()
                 before, inode = owner.metadata.read_bytes(), owner.socket.lstat().st_ino
                 borrower = bridge.Runtime(home, ROOT)
@@ -646,7 +758,8 @@ if (process.env.SYNTHETIC_IDLE === '1') {
                  mock.patch.dict(os.environ, {'HOME': str(home), 'TMPDIR': str(tmpdir),
                                               'HERMES_CODER_TERMINAL_CONFIG': '{}'}):
                 instance = bridge.Runtime(home, current)
-                self.assertEqual(instance.socket_root, tmpdir / f'hermes-coder-{os.getuid()}')
+                self.assertEqual(instance.socket_root, instance.directory / 'run')
+                self.assertEqual(instance.legacy_socket_root, tmpdir / f'hermes-coder-{os.getuid()}')
                 with instance.locked():
                     pass
                 scratch = launch / 'cache' / 'scratch' / f'hermes-coder-{os.getuid()}'
@@ -765,10 +878,11 @@ if (process.env.SYNTHETIC_IDLE === '1') {
             with mock.patch.dict(os.environ, {'TMPDIR': str(temporary)}), \
                  mock.patch.object(bridge.tempfile, 'tempdir', None):
                 runtime = bridge.Runtime(instance.home, instance.root)
-            runtime.socket_root.mkdir(mode=0o700)
+            runtime.legacy_socket_root.mkdir(mode=0o700)
             original = Path(value['socket'])
-            original.rename(runtime.socket)
-            record = dict(value, socket=str(runtime.socket))
+            legacy = runtime.legacy_socket_root / runtime.socket.name
+            original.rename(legacy)
+            record = dict(value, socket=str(legacy))
             try:
                 self.assertIsNotNone(runtime._socket_info(record))
                 outside = Path(external) / 'moved-tmp'
@@ -783,7 +897,7 @@ if (process.env.SYNTHETIC_IDLE === '1') {
                     temporary.unlink()
                     outside.rename(temporary)
             finally:
-                runtime.socket.rename(original)
+                legacy.rename(original)
 
     def test_real_runtime_reuses_launch_socket_with_profile_tmpdir(self):
         self.check_real_runtime_reuse(stable=False)
@@ -806,12 +920,11 @@ if (process.env.SYNTHETIC_IDLE === '1') {
                                               'HERMES_CODER_TERMINAL_CONFIG': '{}'}), \
                  mock.patch.object(bridge.tempfile, 'tempdir', None):
                 owner = bridge.Runtime(home, root)
-                if stable:
-                    name = hashlib.sha256(str(owner.directory).encode()).hexdigest()[:24]
-                    self.assertEqual(owner.socket.name, name + '.sock')
-                else:
-                    name = hashlib.sha256(f'{owner.directory}:{root}'.encode()).hexdigest()[:24]
-                    owner.socket = owner.socket_root / (name + '.sock')
+                name = owner.socket.name
+                if not stable:
+                    name = hashlib.sha256(f'{owner.directory}:{root}'.encode()).hexdigest()[:24] + '.sock'
+                owner.legacy_socket_root.mkdir(mode=0o700)
+                owner.socket = owner.legacy_socket_root / name
                 try:
                     value = owner.ensure()
                     before = owner.metadata.read_bytes()
@@ -821,7 +934,8 @@ if (process.env.SYNTHETIC_IDLE === '1') {
                          mock.patch.object(bridge.tempfile, 'tempdir', None):
                         borrower = bridge.Runtime(home, root)
                         self.assertEqual(os.environ['TMPDIR'], str(home / 'cache' / 'scratch'))
-                        self.assertEqual(borrower.socket_root, dev_scratch / f'hermes-coder-{os.getuid()}')
+                        self.assertEqual(borrower.socket_root, borrower.directory / 'run')
+                        self.assertFalse(borrower.legacy_socket_root.exists())
                         self.assertEqual(Path(value['socket']).parent, launch_scratch / f'hermes-coder-{os.getuid()}')
                         self.assertNotEqual(borrower.socket_root, Path(value['socket']).parent)
                         if stable:

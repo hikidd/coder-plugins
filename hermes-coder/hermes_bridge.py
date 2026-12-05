@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -32,6 +33,7 @@ PLUGIN_ID = "hermes-coder"
 PROTOCOL = 1
 MAX_BODY = 24 * 1024
 MAX_RESPONSE = 1024 * 1024
+MAX_SOCKET_PATH_BYTES = 100
 ROOT = Path(__file__).resolve().parent
 
 
@@ -124,9 +126,14 @@ class Runtime:
         self.host = self.root / "lib" / "host.mjs"
         self.metadata = self.directory / "daemon.json"
         self.lock_path = self.directory / "daemon.lock"
-        socket_root = Path(tempfile.gettempdir()) / f"hermes-coder-{os.getuid()}"
         name = hashlib.sha256(str(self.directory).encode()).hexdigest()[:24]
-        self.socket_root, self.socket = socket_root, socket_root / f"{name}.sock"
+        self.socket_name = f"{name}.sock"
+        self.socket_root = self.directory / "run"
+        if len(os.fsencode(self.socket_root / self.socket_name)) >= MAX_SOCKET_PATH_BYTES:
+            self.socket_root = Path("/tmp") / f"hermes-coder-{os.getuid()}"
+        self.socket = self.socket_root / self.socket_name
+        # 进程临时目录只用于校验旧版记录。
+        self.legacy_socket_root = Path(tempfile.gettempdir()) / f"hermes-coder-{os.getuid()}"
         self.client_key = f"{os.getpid()}:{_process_start(os.getpid())}:{secrets.token_hex(8)}"
         self.borrowed = False
         self.registered = False
@@ -135,7 +142,10 @@ class Runtime:
 
     @contextmanager
     def locked(self):
+        self._check_socket_path(self.directory)
+        self._check_socket_path(self.socket_root)
         _private_dir(self.directory)
+        self._check_run_ancestors()
         _private_dir(self.socket_root)
         fd = _private_file(self.lock_path, os.O_CREAT | os.O_RDWR)
         try:
@@ -153,7 +163,7 @@ class Runtime:
 
     def _socket_roots(self) -> set[Path]:
         suffix = Path("cache") / "scratch" / f"hermes-coder-{os.getuid()}"
-        roots = {self.socket_root, self.home / suffix}
+        roots = {self.socket_root, self.legacy_socket_root, self.home / suffix}
         if self.home.parent.name == "profiles":
             launch = self.home.parent.parent
             try:
@@ -171,11 +181,23 @@ class Runtime:
         return roots
 
     def _socket_paths(self) -> set[Path]:
-        # TMPDIR 只改变可信父目录，稳定 identity 和旧 package-root hash 均不变。
-        names = {hashlib.sha256(str(self.directory).encode()).hexdigest()[:24]}
-        names.update(hashlib.sha256(f"{self.directory}:{root}".encode()).hexdigest()[:24]
-                     for root in self._roots())
-        return {root / f"{name}.sock" for root in self._socket_roots() for name in names}
+        # 新建 socket 只使用稳定名称。固定回退根也可能是旧版进程的临时目录。
+        legacy_roots = (self._socket_roots() - {self.socket_root}) | {self.legacy_socket_root}
+        legacy_names = {self.socket_name}
+        legacy_names.update(hashlib.sha256(f"{self.directory}:{root}".encode()).hexdigest()[:24] + ".sock"
+                            for root in self._roots())
+        return {self.socket_root / self.socket_name} | {
+            root / name for root in legacy_roots for name in legacy_names
+        }
+
+    @staticmethod
+    def _check_socket_path(path: Path) -> None:
+        try:
+            if path.resolve() == path:
+                return
+        except (OSError, RuntimeError):
+            raise BridgeError("runtime_conflict", "socket 路径无法安全校验；已保留现有文件。") from None
+        raise BridgeError("runtime_conflict", "socket 路径经过符号链接；已保留现有文件。")
 
     def read_metadata(self) -> dict | None:
         if not self.metadata.exists() and not self.metadata.is_symlink():
@@ -196,57 +218,79 @@ class Runtime:
         except (OSError, ValueError, BridgeError):
             raise BridgeError("runtime_conflict", "插件运行记录不可用；请检查私有运行目录，不会覆盖已有连接。") from None
 
+    def _check_run_ancestors(self) -> None:
+        for directory in (self.directory.parent, self.directory):
+            info = directory.lstat()
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                    or info.st_mode & 0o022
+                    or (directory == self.directory and stat.S_IMODE(info.st_mode) != 0o700)):
+                raise BridgeError("runtime_permissions", "插件运行目录的类型、所有者或权限不正确。")
+
     def _socket_info(self, value: dict):
         path = Path(value["socket"])
         if path not in self._socket_paths():
             raise BridgeError("runtime_conflict", "socket 路径不属于当前 profile。")
+        self._check_socket_path(path)
         try:
-            if path.resolve() != path:
-                raise BridgeError("runtime_conflict", "socket 路径经过符号链接；已保留现有文件。")
-            scratch = path.parent.parent
-            known_scratch = {self.home / "cache" / "scratch"}
-            if self.home.parent.name == "profiles":
-                known_scratch.add(self.home.parent.parent / "cache" / "scratch")
-            if path.parent != self.socket_root or scratch in known_scratch:
-                for directory in (scratch.parent, scratch):
-                    entry = directory.lstat()
-                    if not stat.S_ISDIR(entry.st_mode) or entry.st_uid != os.getuid():
-                        raise BridgeError("runtime_conflict", "socket 上级目录不属于当前 profile。")
-            parent, info = path.parent.lstat(), path.lstat()
+            if path.parent == self.socket_root:
+                self._check_run_ancestors()
+            else:
+                scratch = path.parent.parent
+                known_scratch = {self.home / "cache" / "scratch"}
+                if self.home.parent.name == "profiles":
+                    known_scratch.add(self.home.parent.parent / "cache" / "scratch")
+                if path.parent != self.legacy_socket_root or scratch in known_scratch:
+                    for directory in (scratch.parent, scratch):
+                        entry = directory.lstat()
+                        if not stat.S_ISDIR(entry.st_mode) or entry.st_uid != os.getuid():
+                            raise BridgeError("runtime_conflict", "socket 上级目录不属于当前 profile。")
+            parent = path.parent.lstat()
+            if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.getuid()
+                    or stat.S_IMODE(parent.st_mode) != 0o700):
+                raise BridgeError("runtime_conflict", "socket 父目录身份或权限不匹配；已保留现有文件。")
+            info = path.lstat()
         except FileNotFoundError:
             return None
-        except (OSError, RuntimeError):
+        except OSError:
             raise BridgeError("runtime_conflict", "socket 路径无法安全校验；已保留现有文件。") from None
-        if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.getuid()
-                or stat.S_IMODE(parent.st_mode) != 0o700
-                or not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid()
+        if (not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid()
                 or stat.S_IMODE(info.st_mode) != 0o600
                 or (info.st_dev, info.st_ino) != (value.get("device"), value.get("inode"))):
             raise BridgeError("runtime_conflict", "socket 身份或权限不匹配；已保留现有文件。")
         return info
 
-    def _host_identity(self, pid: int, start: str, value: dict, allow_version: bool) -> bool:
+    @staticmethod
+    def _node_host(pid: int, start: str, node: str | None) -> Path | None:
         try:
-            node = os.environ.get("HERMES_CODER_NODE") or shutil.which("node")
             if not node or _process_start(pid) != start:
-                return False
+                return None
             proc = Path(f"/proc/{pid}")
             if not os.path.samefile(proc / "exe", node):
-                return False
-            environment = (proc / "environ").read_bytes().split(b"\0")
+                return None
+            args = (proc / "cmdline").read_bytes().split(b"\0")
+            if len(args) == 3 and not args[-1]:
+                return Path(os.fsdecode(args[1]))
+        except (OSError, ValueError):
+            pass
+        return None
+
+    def _host_identity(self, pid: int, start: str, value: dict, allow_version: bool) -> bool:
+        node = os.environ.get("HERMES_CODER_NODE") or shutil.which("node")
+        host = self._node_host(pid, start, node)
+        if host is None:
+            return False
+        try:
+            environment = (Path(f"/proc/{pid}") / "environ").read_bytes().split(b"\0")
             for key, expected in ((b"HERMES_CODER_STATE_DIR", str(self.directory / "contexts")),
                                   (b"HERMES_CODER_SOCKET", value["socket"])):
                 matches = [entry[len(key) + 1:] for entry in environment if entry.startswith(key + b"=")]
                 if matches != [os.fsencode(expected)]:
                     return False
-            args = (proc / "cmdline").read_bytes().split(b"\0")
-            if len(args) != 3 or args[-1]:
-                return False
-            host = Path(os.fsdecode(args[1]))
             if host in {root / "lib" / "host.mjs" for root in self._roots()}:
                 return True
-            # 稳定路径允许其他安装根；不同产物仅可用于健康核验，随后必须拒绝复用。
-            if (value["socket"] != str(self.socket) or not host.is_absolute()
+            # 当前及原 TMPDIR 的稳定路径允许其他安装根，产物仍须匹配才能复用。
+            stable_paths = {self.socket_root / self.socket_name, self.legacy_socket_root / self.socket_name}
+            if (Path(value["socket"]) not in stable_paths or not host.is_absolute()
                     or host.name != "host.mjs" or host.parent.name != "lib" or host.resolve() != host):
                 return False
             if host.read_bytes() == self.host.read_bytes():
@@ -311,6 +355,66 @@ class Runtime:
         # 已退出的进程仍可能有其他进程持有监听句柄，不能仅凭 inode 判断 socket 已死。
         raise BridgeError("runtime_conflict", "无法确认 socket 已失效；已保留现有文件。")
 
+    def _reclaim_orphan(self, value: dict, node: str | None, refusal: BridgeError) -> bool:
+        pid, start = value["pid"], value["start"]
+        installed_host = self.home / "plugins" / PLUGIN_ID / "lib" / "host.mjs"
+        try:
+            pidfd = os.pidfd_open(pid)
+        except ProcessLookupError:
+            return False
+        except (AttributeError, OSError):
+            raise refusal from None
+        try:
+            exited = select.poll()
+            exited.register(pidfd, select.POLLIN)
+            if exited.poll(0):
+                return False
+            if self._node_host(pid, start, node) != installed_host:
+                raise refusal
+
+            # 只有实际连接过并核验 peer 的新 socket 才能在强制退出后清理。
+            info = self._socket_info(value) if value["socket"] == str(self.socket) else None
+            verified_socket = False
+            if info is not None:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+                    peer.settimeout(1.0)
+                    try:
+                        peer.connect(value["socket"])
+                    except (ConnectionRefusedError, FileNotFoundError):
+                        pass
+                    else:
+                        self._verify_peer(value, peer, info, allow_version=True)
+                        verified_socket = True
+
+            for signum in (signal.SIGTERM, signal.SIGKILL):
+                if exited.poll(0):
+                    break
+                if self._node_host(pid, start, node) != installed_host:
+                    raise refusal
+                try:
+                    signal.pidfd_send_signal(pidfd, signum)
+                except ProcessLookupError:
+                    break
+                if exited.poll(3000):
+                    break
+            else:
+                raise refusal
+            if self.child is not None and self.child.pid == pid:
+                self.child.poll()
+            if verified_socket and self._socket_info(value) is not None:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+                    peer.settimeout(1.0)
+                    try:
+                        peer.connect(value["socket"])
+                    except ConnectionRefusedError:
+                        if self._socket_info(value) is not None:
+                            self.socket.unlink(missing_ok=True)
+            return True
+        except (AttributeError, OSError):
+            raise refusal from None
+        finally:
+            os.close(pidfd)
+
     def ensure(self) -> dict:
         with self.lock, self.locked():
             if not self.host.is_file():
@@ -318,23 +422,39 @@ class Runtime:
             config = os.environ.get("HERMES_CODER_TERMINAL_CONFIG", "")
             fingerprint = hashlib.sha256(self.host.read_bytes() + b"\0" + config.encode()).hexdigest()
             value = self.read_metadata()
-            if value and self.probe(value, allow_version=True):
+            legacy = value is not None and value["socket"] != str(self.socket)
+            probe_error = None
+            try:
+                ready = value is not None and self.probe(value, allow_version=True)
+            except BridgeError as error:
+                if error.code != "runtime_unavailable":
+                    raise
+                probe_error = error
+                ready = False
+            if ready:
                 if value.get("fingerprint") != fingerprint:
                     raise BridgeError("runtime_version", "核心产物已更新；请先结束旧插件进程再重载，不会中断现有会话。")
-                if value["socket"] != str(self.socket):
+                if legacy:
                     self.borrowed = True
                     return value
                 value["clients"] = _live_clients(value["clients"])
                 value["clients"][self.client_key] = True
                 _atomic_json(self.metadata, value)
-                self.registered = True
+                self.borrowed, self.registered = False, True
                 return value
-            if value and value["socket"] != str(self.socket):
-                raise BridgeError("runtime_conflict", "旧版运行记录未就绪；已保留现有记录和 socket。")
-            if value and _process_start(value["pid"]) is not None:
-                raise BridgeError("runtime_unavailable", "已记录的核心进程仍在运行但未就绪，请检查插件日志。")
-            self._remove_stale_socket(value)
+            if len(os.fsencode(self.socket)) >= MAX_SOCKET_PATH_BYTES:
+                raise BridgeError("runtime_unavailable", f"插件 Unix socket 完整路径须少于 {MAX_SOCKET_PATH_BYTES} 字节。")
             node = os.environ.get("HERMES_CODER_NODE") or shutil.which("node")
+            if value is not None:
+                if legacy:
+                    self._remove_stale_socket(None)
+                    refusal = BridgeError("runtime_conflict", "旧版运行记录未就绪；已保留现有记录和 socket。")
+                else:
+                    refusal = BridgeError("runtime_unavailable", "已记录的核心进程仍在运行但未就绪，请检查插件日志。")
+                recovered = self._reclaim_orphan(value, node, probe_error or refusal)
+                if not recovered and (legacy or probe_error is not None):
+                    raise probe_error or refusal
+            self._remove_stale_socket(None if legacy else value)
             if not node:
                 raise BridgeError("node_runtime", "未找到 Node，请配置 HERMES_CODER_NODE（要求 >=24.9.0）。")
             try:
@@ -378,7 +498,7 @@ class Runtime:
                                 raise BridgeError("runtime_conflict", "socket 在就绪检查期间发生变化，不会删除或替换。")
                             value.update(inode=info.st_ino, device=info.st_dev)
                             _atomic_json(self.metadata, value)
-                            self.registered = True
+                            self.borrowed, self.registered = False, True
                             return value
                     time.sleep(0.05)
                 raise BridgeError("runtime_start", "Node 核心就绪超时，请检查插件私有 host.log。")
