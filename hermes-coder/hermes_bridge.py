@@ -219,10 +219,11 @@ class Runtime:
             raise BridgeError("runtime_conflict", "插件运行记录不可用；请检查私有运行目录，不会覆盖已有连接。") from None
 
     def _check_run_ancestors(self) -> None:
+        # Hermes 创建的 plugin-data 允许组写，插件自己的目录仍须为 0700。
         for directory in (self.directory.parent, self.directory):
             info = directory.lstat()
             if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
-                    or info.st_mode & 0o022
+                    or info.st_mode & 0o002
                     or (directory == self.directory and stat.S_IMODE(info.st_mode) != 0o700)):
                 raise BridgeError("runtime_permissions", "插件运行目录的类型、所有者或权限不正确。")
 

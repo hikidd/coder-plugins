@@ -4,7 +4,7 @@
 
 | 平台 | 目录 | 版本 | 安装方式 |
 | --- | --- | --- | --- |
-| Hermes | [hermes-coder/](hermes-coder/README.md) | 1.1.10 | 从 Git 仓库的该子目录安装 |
+| Hermes | [hermes-coder/](hermes-coder/README.md) | 1.1.11 | 从 Git 仓库的该子目录安装 |
 | DeepSeek Harness | [dsh-coder/](dsh-coder/README.md) | 1.0.12 | 从 Release 下载 tgz，再本地安装 |
 
 安装及 Coder 工作区、会话、终端等核心功能**不需要文件上传服务 key**。Coder 自身的访问授权仍由使用者配置。两个文件上传工具均为可选能力，仓库和 bundle 不包含维护者 key，也不提供共享上传 key。

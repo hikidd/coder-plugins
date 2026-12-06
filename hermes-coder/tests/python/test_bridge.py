@@ -100,6 +100,20 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(first.socket.exists())
         self.assertFalse(first.metadata.exists())
 
+    def test_hermes_group_writable_plugin_data_uses_run_socket(self):
+        instance = self.instance()
+        parent = self.home / 'plugin-data'
+        parent.mkdir()
+        parent.chmod(0o775)
+
+        value = instance.ensure()
+        path = Path(value['socket'])
+        self.assertEqual(path.parent, parent / 'hermes-coder' / 'run')
+        self.assertTrue(instance.probe(value))
+        for entry, mode in ((parent, 0o775), (instance.directory, 0o700),
+                            (path.parent, 0o700), (path, 0o600)):
+            self.assertEqual(stat.S_IMODE(entry.stat().st_mode), mode)
+
     def test_separate_python_process_shares_lease(self):
         first = self.instance()
         value = first.ensure()

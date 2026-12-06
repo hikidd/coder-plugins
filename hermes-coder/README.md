@@ -1,6 +1,6 @@
 # hermes-coder
 
-Hermes 的 Coder 插件，版本 **1.1.10**。在 Hermes 页面查看工作区、监控 cc 会话、读取终端输出，并通过对话发送任务、操作交互菜单或结束会话。
+Hermes 的 Coder 插件，版本 **1.1.11**。在 Hermes 页面查看工作区、监控 cc 会话、读取终端输出，并通过对话发送任务、操作交互菜单或结束会话。
 
 本目录包含完整源码、测试及可直接加载的 `lib/`、`desktop/plugin.js`。Git 子目录安装方式见[仓库根 README](../README.md)。安装不需要 npm 构建，也不需要上传服务 key。
 
@@ -26,6 +26,8 @@ Hermes 的 Coder 插件，版本 **1.1.10**。在 Hermes 页面查看工作区�
 ```
 
 终端目录、前缀及 socket 应与实际工作区相符。配置来自管理员，模型工具不能修改启动参数。配置或构建产物变更后按宿主流程正常重载插件；不应强行替换仍在运行的其他实例。
+
+Hermes 创建的 `0775` `plugin-data` 可直接使用。该目录须由当前运行用户持有，且权限不含 `o+w`。插件数据目录与 socket 父目录仍须为 `0700`。
 
 Unix socket 优先放在当前 profile 的 `plugin-data/hermes-coder/run/`，路径达到 100 字节时回退到固定的 `/tmp/hermes-coder-<uid>/`。健康的旧 scratch 服务仍可只读借用。探测失败后，桥接核对进程的启动时间、UID、Node 可执行文件和当前 profile 的核心脚本路径，身份匹配时才回收孤儿核心并重新启动。
 
