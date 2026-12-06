@@ -10,7 +10,7 @@
 
 ## 1.1.8 同 profile 多副本的 sidecar 身份
 
-旧版本的 metadata 由 profile 共用，socket hash 却包含 package root，因此从 default package 和 profile package 加载会出现 `runtime_conflict`。1.1.8 改为由 profile 私有 data directory 决定新 socket identity；旧路径只在严格推导的候选集内、真实 Unix peer/Node host、文件身份、健康协议和 fingerprint 均匹配时兼容复用。跨 profile 路径、任意 metadata socket、伪造健康 JSON、文件/符号链接替换及失效记录不会触发覆盖或强制重启。
+旧版本的 metadata 由 profile 共用，socket hash 却包含 package root，因此从 default package 和 profile package 加载会出现 `runtime_conflict`。1.1.8 改为由 profile 私有 data directory 决定新 socket identity；旧路径只在严格推导的候选集内、真实 Unix peer/Node host、文件身份、健康协议和 fingerprint 均匹配时兼容复用。跨 profile 路径、任意 metadata socket、伪造健康 JSON 及文件/符号链接替换仍会被拒绝。自 1.1.12 起，记录进程已退出且文件身份匹配的 socket 在实际连接返回 `ECONNREFUSED` 后可自动回收。
 
 本次没有连接、重启或修改用户指定的已有 sidecar。当前开发环境看不到目标 PID 和 socket，运行兼容性由真实临时 Node sidecar 的隔离回归验证，不能据此声称目标运行实例已复用。无需为本次源码构建执行部署或 reload。
 

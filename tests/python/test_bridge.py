@@ -247,6 +247,91 @@ class RuntimeTests(unittest.TestCase):
                 old_child.kill()
                 old_child.wait(timeout=5)
 
+    def test_killed_core_with_stale_socket_is_restarted(self):
+        owner = self.instance()
+        old = owner.ensure()
+        owner.child.kill()
+        self.assertEqual(owner.child.wait(timeout=5), -signal.SIGKILL)
+        stale_fd = os.open(owner.socket, os.O_PATH | os.O_NOFOLLOW)
+        self.addCleanup(os.close, stale_fd)
+        with socket.socket(socket.AF_UNIX) as peer:
+            with self.assertRaises(ConnectionRefusedError):
+                peer.connect(str(owner.socket))
+
+        borrower = self.instance()
+        new = borrower.ensure()
+        self.assertNotEqual(new['pid'], old['pid'])
+        self.assertTrue(new['secret'] != old['secret'], '新核心必须轮换桥接密钥')
+        self.assertNotIn(owner.client_key, new['clients'])
+        self.assertNotEqual(borrower.socket.lstat().st_ino, os.fstat(stale_fd).st_ino)
+        self.assertEqual(borrower.read_metadata(), new)
+        self.assertTrue(borrower.probe(new))
+
+    def test_live_mismatched_pid_with_unlistened_socket_is_preserved(self):
+        self.assert_untrusted_listener_is_preserved(os.getpid(), bridge._process_start(os.getpid()), listen=False)
+
+    def test_dead_pid_with_live_listener_is_preserved(self):
+        self.assert_untrusted_listener_is_preserved(2147483647, '1', listen=True)
+
+    def assert_untrusted_listener_is_preserved(self, pid, start, *, listen):
+        instance = self.instance()
+        server = socket.socket(socket.AF_UNIX)
+        self.addCleanup(server.close)
+        with instance.locked():
+            server.bind(str(instance.socket))
+            instance.socket.chmod(0o600)
+            if listen:
+                server.listen()
+            info = instance.socket.lstat()
+            value = {'socket': str(instance.socket), 'pid': pid, 'start': start,
+                     'secret': '0' * 64, 'clients': {}, 'inode': info.st_ino, 'device': info.st_dev}
+            bridge._atomic_json(instance.metadata, value)
+            before = instance.metadata.read_bytes()
+
+        with mock.patch.object(bridge.signal, 'pidfd_send_signal') as send, \
+             mock.patch.object(bridge.subprocess, 'Popen') as spawn:
+            with self.assertRaises(bridge.BridgeError) as error:
+                instance.ensure()
+            send.assert_not_called()
+            spawn.assert_not_called()
+        self.assertEqual(error.exception.code, 'runtime_conflict')
+        self.assertEqual(instance.socket.lstat().st_ino, info.st_ino)
+        self.assertTrue(instance.metadata.read_bytes() == before, '记录保持不变')
+
+        if listen:
+            server.settimeout(2)
+            connection, _ = server.accept()
+            with connection:
+                connection.settimeout(2)
+                self.assertEqual(connection.recv(1), b'')
+
+    def test_socket_replaced_after_connection_refusal_is_preserved(self):
+        instance = self.instance()
+        with instance.locked(), socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(instance.socket))
+            instance.socket.chmod(0o600)
+            info = instance.socket.lstat()
+            value = {'socket': str(instance.socket), 'pid': 2147483647, 'start': '1',
+                     'secret': '0' * 64, 'clients': {}, 'inode': info.st_ino, 'device': info.st_dev}
+            bridge._atomic_json(instance.metadata, value)
+        before = instance.metadata.read_bytes()
+        connect = socket.socket.connect
+
+        def connect_then_replace(peer, path):
+            try:
+                connect(peer, path)
+            except ConnectionRefusedError:
+                instance.socket.rename(instance.socket.with_suffix('.saved'))
+                instance.socket.write_text('foreign', encoding='utf-8')
+                raise
+
+        with mock.patch.object(socket.socket, 'connect', new=connect_then_replace):
+            with self.assertRaises(bridge.BridgeError) as error:
+                instance.ensure()
+        self.assertEqual(error.exception.code, 'runtime_conflict')
+        self.assertEqual(instance.socket.read_text(encoding='utf-8'), 'foreign')
+        self.assertTrue(instance.metadata.read_bytes() == before, '记录保持不变')
+
     def test_missing_socket_rejects_mismatched_process_identity(self):
         installed = self.copy_root(self.home / 'plugins' / bridge.PLUGIN_ID)
         foreign = self.copy_root(Path(self.temp.name) / 'other-home' / 'plugins' / bridge.PLUGIN_ID)
@@ -411,37 +496,42 @@ class RuntimeTests(unittest.TestCase):
                 saved.rename(instance.socket)
         self.assertTrue(instance.probe(value))
 
-    def test_dead_legacy_record_and_socket_preserved(self):
+    def test_dead_legacy_record_requires_connection_refusal_to_recover(self):
         instance = self.instance()
         with instance.locked():
             pass
         name = hashlib.sha256(f'{instance.directory}:{instance.root}'.encode()).hexdigest()[:24]
         instance.legacy_socket_root.mkdir(mode=0o700)
         legacy = instance.legacy_socket_root / (name + '.sock')
-        for present in (True, False):
-            with self.subTest(socket_present=present):
-                server = socket.socket(socket.AF_UNIX)
-                server.bind(str(legacy))
-                os.chmod(legacy, 0o600)
-                info = legacy.lstat()
-                server.close()
-                value = {'socket': str(legacy), 'pid': 2147483647, 'start': '1',
-                         'secret': '0' * 64, 'clients': {}, 'inode': info.st_ino, 'device': info.st_dev}
-                bridge._atomic_json(instance.metadata, value)
-                if not present:
-                    legacy.unlink()
-                before = instance.metadata.read_bytes()
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(legacy))
+            legacy.chmod(0o600)
+            info = legacy.lstat()
+            pid = os.getpid()
+            previous_start = str(int(bridge._process_start(pid)) + 1)
+            value = {'socket': str(legacy), 'pid': pid, 'start': previous_start,
+                     'secret': '0' * 64, 'clients': {}, 'inode': info.st_ino, 'device': info.st_dev}
+            bridge._atomic_json(instance.metadata, value)
+            before = instance.metadata.read_bytes()
+            saved = legacy.with_suffix('.saved')
+            legacy.rename(saved)
+            try:
                 with mock.patch.object(socket.socket, 'connect', autospec=True) as connect:
                     with self.assertRaises(bridge.BridgeError) as error:
                         instance.ensure()
                     connect.assert_not_called()
                 self.assertEqual(error.exception.code, 'runtime_conflict')
                 self.assertTrue(instance.metadata.read_bytes() == before, '记录保持不变')
-                if present:
-                    self.assertEqual(legacy.lstat().st_ino, info.st_ino)
-                    legacy.unlink()
-                else:
-                    self.assertFalse(legacy.exists())
+            finally:
+                saved.rename(legacy)
+
+        with mock.patch.object(bridge.signal, 'pidfd_send_signal') as send:
+            replacement = instance.ensure()
+            send.assert_not_called()
+        self.assertFalse(legacy.exists())
+        self.assertEqual(replacement['socket'], str(instance.socket))
+        self.assertEqual(instance.read_metadata(), replacement)
+        self.assertTrue(instance.probe(replacement))
 
     def launch_scratch_sidecar(self, kind='stable'):
         launch = Path(self.temp.name) / kind

@@ -1,6 +1,8 @@
 # hermes-coder
 
-由 Hermes 加载的 Coder 插件，版本 **1.1.11**。同步 dsh-coder v1.0.11 的工作台、共享终端、交互菜单、会话结束与文件工具，保留 Hermes SDK 页面、原生工具和可信身份接入。
+由 Hermes 加载的 Coder 插件，版本 **1.1.12**。同步 dsh-coder v1.0.11 的工作台、共享终端、交互菜单、会话结束与文件工具，保留 Hermes SDK 页面、原生工具和可信身份接入。
+
+1.1.12 修复网关重启后私有核心退出时的启动恢复。记录进程已退出，且当前 profile 的 socket 文件身份匹配、实际连接返回 `ECONNREFUSED` 时，桥接清理残留文件和旧进程记录并启动新核心。仍可连接的 socket 保留并报告运行冲突。
 
 1.1.11 兼容 Hermes 创建的 `0775` `plugin-data`。该目录须由当前运行用户持有，且权限不含 `o+w`。插件数据目录与 socket 父目录仍须为 `0700`。
 
@@ -87,11 +89,11 @@ DSH 插件和 Release 工作流位于同仓的 `dsh` 分支。DSH 用户仍从 G
 
 ### 在目标 profile 安装统一版本
 
-所有 profile 安装同一份 1.1.11 完整包，避免 default 与 Bot 使用不同版本。将包保存到目标机器的 `~/Downloads/`；以下以 coder-manager 为例，ops/researcher 等替换命令中的 profile 名称及 PROFILE_HOME，default 使用实际 Hermes 根目录。命令不会启动或停止其他 profile 的服务。
+所有 profile 安装同一份 1.1.12 完整包，避免 default 与 Bot 使用不同版本。将包保存到目标机器的 `~/Downloads/`；以下以 coder-manager 为例，ops/researcher 等替换命令中的 profile 名称及 PROFILE_HOME，default 使用实际 Hermes 根目录。命令不会启动或停止其他 profile 的服务。
 
 ```bash
 set -e
-PACKAGE="$HOME/Downloads/hermes-coder-1.1.11.tar.gz"
+PACKAGE="$HOME/Downloads/hermes-coder-1.1.12.tar.gz"
 PROFILE_HOME="$HOME/.hermes/profiles/coder-manager"
 sha256sum "$PACKAGE"  # 与随包 .sha256 或本次交付摘要逐字核对后再继续
 hermes --profile coder-manager plugins disable hermes-coder
@@ -203,7 +205,7 @@ python3 -I "$TEAM_DIR/scripts/team_ai_project.py" tests file-service test /absol
 
 浏览器验证使用 `scripts/browser-server.py`、`tests/fixtures/mock-coder.ts` 和共享 React 的 SDK 适配夹具；测试入口为 `tests/hermes-ui.playwright.js`。先构建 `build:browser-fixture`，再通过服务 adapter 启动 `mock` 和 `browser`。必须显式提供当前会话范围内的 `MOCK_CODER_PORT`、`FIXTURE_PORT` 以及 Node 运行时。夹具只含合成 Coder 数据，不能作为真实 Hermes 宿主验收的替代品。
 
-打包脚本采用固定文件清单，产物为 `artifacts/hermes-coder-1.1.11.tar.gz` 和 `.sha256`。不包含 `node_modules`、虚拟环境、测试运行数据、登录信息或浏览器状态。
+打包脚本采用固定文件清单，产物为 `artifacts/hermes-coder-1.1.12.tar.gz` 和 `.sha256`。不包含 `node_modules`、虚拟环境、测试运行数据、登录信息或浏览器状态。
 
 ## 发布到 dist 仓
 

@@ -2,7 +2,7 @@
   "name": "hermes-coder",
   "label": "Coder",
   "description": "管理 Coder 工作区、监控会话状态并连接持久终端，支持通过 Hermes 对话协同操作。",
-  "version": "1.1.11",
+  "version": "1.1.12",
   "icon": "Terminal",
   "tab": {
     "hidden": true

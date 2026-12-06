@@ -96,15 +96,30 @@ def _atomic_json(path: Path, value: dict) -> None:
             os.unlink(name)
 
 
+def _process_stat(proc: Path) -> tuple[str, str]:
+    fields = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+    return fields[0], fields[19]
+
+
 def _process_start(pid: int) -> str | None:
     try:
         proc = Path(f"/proc/{pid}")
         if proc.stat().st_uid != os.getuid():
             return None
-        fields = (proc / "stat").read_text().rsplit(")", 1)[1].split()
-        return None if fields[0] == "Z" else fields[19]
+        state, start = _process_stat(proc)
+        return None if state == "Z" else start
     except (OSError, IndexError):
         return None
+
+
+def _recorded_process_exited(value: dict) -> bool:
+    try:
+        state, start = _process_stat(Path(f"/proc/{value['pid']}"))
+        return state in ("Z", "X") or start != str(value["start"])
+    except FileNotFoundError:
+        return True
+    except (OSError, IndexError):
+        return False
 
 
 def _live_clients(clients: dict) -> dict:
@@ -347,13 +362,26 @@ class Runtime:
         except (OSError, http.client.HTTPException, ValueError, AttributeError):
             raise BridgeError("runtime_unavailable", "私有核心未正常响应；请检查插件日志，不会自动重发输入。") from None
 
-    def _remove_stale_socket(self, value: dict | None) -> None:
-        path = Path(value["socket"]) if value else self.socket
-        if not path.exists() and not path.is_symlink():
-            return
-        if value is None or self._socket_info(value) is None or _process_start(value["pid"]) is not None:
+    def _remove_stale_socket(self, value: dict | None) -> bool:
+        if value is None:
+            if not self.socket.exists() and not self.socket.is_symlink():
+                return False
             raise BridgeError("runtime_conflict", "socket 已被其他文件或服务占用，不会删除或替换。")
-        # 已退出的进程仍可能有其他进程持有监听句柄，不能仅凭 inode 判断 socket 已死。
+        if self._socket_info(value) is None:
+            return False
+        if not _recorded_process_exited(value):
+            raise BridgeError("runtime_conflict", "socket 已被其他文件或服务占用，不会删除或替换。")
+        # 其他进程可能仍持有监听句柄。只尝试连接，不发送请求或凭据。
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+                peer.settimeout(1.0)
+                peer.connect(value["socket"])
+        except ConnectionRefusedError:
+            if _recorded_process_exited(value) and self._socket_info(value) is not None:
+                Path(value["socket"]).unlink(missing_ok=True)
+                return True
+        except OSError:
+            pass
         raise BridgeError("runtime_conflict", "无法确认 socket 已失效；已保留现有文件。")
 
     def _reclaim_orphan(self, value: dict, node: str | None, refusal: BridgeError) -> bool:
@@ -373,9 +401,8 @@ class Runtime:
             if self._node_host(pid, start, node) != installed_host:
                 raise refusal
 
-            # 只有实际连接过并核验 peer 的新 socket 才能在强制退出后清理。
+            # 发送信号前，仍能连接的当前 socket 必须通过实际 peer 校验。
             info = self._socket_info(value) if value["socket"] == str(self.socket) else None
-            verified_socket = False
             if info is not None:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
                     peer.settimeout(1.0)
@@ -385,7 +412,6 @@ class Runtime:
                         pass
                     else:
                         self._verify_peer(value, peer, info, allow_version=True)
-                        verified_socket = True
 
             for signum in (signal.SIGTERM, signal.SIGKILL):
                 if exited.poll(0):
@@ -402,14 +428,6 @@ class Runtime:
                 raise refusal
             if self.child is not None and self.child.pid == pid:
                 self.child.poll()
-            if verified_socket and self._socket_info(value) is not None:
-                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
-                    peer.settimeout(1.0)
-                    try:
-                        peer.connect(value["socket"])
-                    except ConnectionRefusedError:
-                        if self._socket_info(value) is not None:
-                            self.socket.unlink(missing_ok=True)
             return True
         except (AttributeError, OSError):
             raise refusal from None
@@ -424,6 +442,12 @@ class Runtime:
             fingerprint = hashlib.sha256(self.host.read_bytes() + b"\0" + config.encode()).hexdigest()
             value = self.read_metadata()
             legacy = value is not None and value["socket"] != str(self.socket)
+            if value is not None and _recorded_process_exited(value):
+                if legacy:
+                    self._remove_stale_socket(None)
+                if self._remove_stale_socket(value):
+                    self.metadata.unlink()
+                    value, legacy = None, False
             probe_error = None
             try:
                 ready = value is not None and self.probe(value, allow_version=True)

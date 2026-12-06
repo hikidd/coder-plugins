@@ -1,6 +1,6 @@
 {
   "name": "hermes-coder",
-  "version": "1.1.11",
+  "version": "1.1.12",
   "node": ">=24.9.0",
   "fileService": "https://dump.kidd.one",
   "dshBaseline": "e9c3422e89865ead16d794ba44304b3c7dfe0a90",
