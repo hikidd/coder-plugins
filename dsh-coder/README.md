@@ -2,7 +2,7 @@
 
 DeepSeek Harness 的原生 Coder 插件，版本 **1.0.12**。提供工作区卡片、会话状态、持久终端、多视图及对话控制工具。
 
-本目录包含完整源码、测试和 `lib/`。安装方式为从 GitHub Release 下载 tgz 后在本地使用 `dsh plugin add`，见[仓库根 README](../README.md)。不将此子目录当作已验证的 DSH git 安装入口。
+本目录位于 `dsh` 分支，包含完整源码、测试和 `lib/`。安装时从 GitHub Release 下载 tgz，再在本地使用 `dsh plugin add`。 [安装与发布说明](../README.md)
 
 ## 运行条件与配置
 
