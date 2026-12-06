@@ -1,8 +1,0 @@
-node_modules/
-artifacts/
-.test-runtime/
-coverage/
-test-results/
-*.log
-.playwright-cli/
-.playwright/

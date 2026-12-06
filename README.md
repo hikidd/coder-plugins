@@ -58,7 +58,7 @@ Hermes 采用**单机器 owner 模型**：获准进入同一台机器 Webapp 的
 
 ## 从 Git 仓根安装 Hermes
 
-`hikidd/coder-plugins` 的仓根就是 Hermes 插件包，包含 `lib/` 和 `desktop/plugin.js`，安装时无需重新构建。在目标 Hermes profile 执行以下命令。
+`hikidd/coder-plugins` 的 `main` 分支只发布 Hermes 插件包。仓根包含 `lib/` 和 `desktop/plugin.js`，安装时无需重新构建。在目标 Hermes profile 执行以下命令。
 
 ```sh
 hermes plugins install https://github.com/hikidd/coder-plugins.git
@@ -67,18 +67,7 @@ hermes plugins enable hermes-coder
 
 需要固定已发布版本时，为安装命令添加 `--ref COMMIT_SHA`。目标环境需满足上表中的 Hermes Host、Node 和 Python 要求。
 
-## 从 Release 安装 DSH
-
-`dsh-coder` 1.0.12 需要 Node.js `>=24.9.0` 和 DSH `>=0.2.2-rc.1,<0.3.0`。从对应 GitHub Release 下载 `dsh-coder-1.0.12.tgz` 及其 `.sha256` 文件，在下载目录校验后安装。将 `YOUR_PROFILE` 及安装包路径换成实际值。[GitHub Releases](https://github.com/hikidd/coder-plugins/releases) · [DSH 配置](https://github.com/hikidd/coder-plugins/tree/main/dsh-coder#readme)
-
-```sh
-sha256sum -c dsh-coder-1.0.12.tgz.sha256
-# macOS 可使用 shasum -a 256 -c dsh-coder-1.0.12.tgz.sha256
-
-dsh plugin --profile YOUR_PROFILE add /absolute/path/dsh-coder-1.0.12.tgz
-```
-
-DSH 的 Release 工作流读取 `dsh-coder-v1.0.12` 这样的版本标签，构建并上传 tgz 和 SHA256 文件。[DSH Release 工作流](https://github.com/hikidd/coder-plugins/blob/main/.github/workflows/dsh-release.yml)
+DSH 插件和 Release 工作流位于同仓的 `dsh` 分支。DSH 用户仍从 GitHub Releases 下载 tgz 安装。 [DSH 分支与安装说明](https://github.com/hikidd/coder-plugins/tree/dsh#readme) · [GitHub Releases](https://github.com/hikidd/coder-plugins/releases)
 
 ## 手动安装 Hermes 发行包
 
@@ -218,7 +207,7 @@ python3 -I "$TEAM_DIR/scripts/team_ai_project.py" tests file-service test /absol
 
 ## 发布到 dist 仓
 
-在源码仓运行以下命令。脚本默认执行 `npm run check`，同步插件包到 `~/workspace/.publish/coder-plugins` 的仓根，并创建本地提交。同步会删除 Hermes 包的旧文件，保留 `dsh-coder/`、`.github/` 和 `.git`，并合并两仓的 `.gitignore`。
+在源码仓运行以下命令。脚本默认执行 `npm run check`，将 Hermes 插件包同步到 `~/workspace/.publish/coder-plugins` 的 `main` 分支仓根，并创建本地提交。同步会清理仓根的旧文件，保留 `.git`，并使用源码的 `.gitignore`。
 
 ```bash
 ./scripts/publish-dist.sh
