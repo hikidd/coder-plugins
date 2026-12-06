@@ -1,32 +1,30 @@
 # coder-plugins
 
-面向 Hermes 与 DeepSeek Harness 的 Coder 插件源码单仓。本目录目前只是本地公开候选，没有创建远程仓库或 GitHub Release；以下远程安装步骤供将来发布到 `hikidd/coder-plugins` 后使用，`COMMIT_SHA`、`YOUR_PROFILE` 须替换为实际值。
+面向 Hermes 与 DeepSeek Harness 的 Coder 插件仓库。`hermes-coder/` 是 Hermes dist 仓的镜像。执行下文命令时，将 `COMMIT_SHA` 和 `YOUR_PROFILE` 替换为实际值。
 
 | 平台 | 目录 | 版本 | 安装方式 |
 | --- | --- | --- | --- |
-| Hermes | [hermes-coder/](hermes-coder/README.md) | 1.1.11 | 从 Git 仓库的该子目录安装 |
+| Hermes | [hermes-coder/ 镜像](hermes-coder/README.md) | 1.1.11 | 从 `hikidd/hermes-coder-dist` 的仓根安装 |
 | DeepSeek Harness | [dsh-coder/](dsh-coder/README.md) | 1.0.12 | 从 Release 下载 tgz，再本地安装 |
 
 安装及 Coder 工作区、会话、终端等核心功能**不需要文件上传服务 key**。Coder 自身的访问授权仍由使用者配置。两个文件上传工具均为可选能力，仓库和 bundle 不包含维护者 key，也不提供共享上传 key。
 
-## Hermes：Git 子目录安装
+## Hermes Git 安装
 
-要求 Node.js >=24.9.0，并使用支持此插件 Webapp API 的 Hermes 宿主。候选已跟踪 `hermes-coder/lib/` 和 `hermes-coder/desktop/plugin.js`，无需在安装机器上重新构建这些产物。
+要求 Node.js >=24.9.0，并使用支持此插件 Webapp API 的 Hermes 宿主。dist 仓的仓根就是插件包，包含 `lib/` 和 `desktop/plugin.js`，安装时无需重新构建。
 
-仓库将来公开后执行：
+dist 仓发布版本后，在目标 profile 执行以下命令。
 
 ```sh
-hermes plugins install 'https://github.com/hikidd/coder-plugins.git#hermes-coder'
+hermes plugins install 'https://github.com/hikidd/hermes-coder-dist.git'
 hermes plugins enable hermes-coder
 ```
 
-需要固定版本时，可指定已经发布的完整 Git 提交：
+添加 `--ref` 可固定到已发布的完整 Git 提交。
 
 ```sh
-hermes plugins install 'https://github.com/hikidd/coder-plugins.git#hermes-coder' --ref COMMIT_SHA
+hermes plugins install 'https://github.com/hikidd/hermes-coder-dist.git' --ref COMMIT_SHA
 ```
-
-上述已确认支持的安装形式通过 Git URL 的 `#hermes-coder` 指定子目录，**不使用 `--subdir`**。安装到其他 profile 时，按目标 Hermes 的 profile 选择机制在对应 profile 执行。安装器可能交互询问是否安装 Node 依赖；已包含完整 bundle 的本插件不需要以 npm 构建代替缺失产物，不能依赖安装器自动执行 `npm run build`。
 
 配置、私有数据和终端行为见 [Hermes README](hermes-coder/README.md)；桌面诊断见 [DESKTOP-TROUBLESHOOTING.md](hermes-coder/DESKTOP-TROUBLESHOOTING.md)。目标环境仍需提供 Hermes 的共享 React、插件 SDK 及 Python 运行依赖。本次没有在现有宿主中执行安装或重载。
 
@@ -77,6 +75,6 @@ npm run pack:current
 
 ## 安装语法依据与验证边界
 
-Hermes 子目录 identifier 和 `--ref` 的依据是 [兼容研究基线的安装参数](https://github.com/NousResearch/hermes-agent/blob/8c0fe7fe9af01ffbbdc718bc8e30e76e9a6e7316/hermes_cli/subcommands/plugins.py)、[来源解析器](https://github.com/NousResearch/hermes-agent/blob/8c0fe7fe9af01ffbbdc718bc8e30e76e9a6e7316/hermes_cli/plugins_cmd.py)和[安装器](https://github.com/NousResearch/hermes-agent/blob/8c0fe7fe9af01ffbbdc718bc8e30e76e9a6e7316/hermes_cli/plugins_cmd_install.py)。DSH 语法核对来自 `@deepseek-ai/dsh@0.2.2-rc.1` CLI 与 `@deepseek-ai/dsh-plugin-manager@0.2.2-rc.1` 本地 tgz 解析代码。
+Hermes 的 Git URL 和 `--ref` 语法依据为兼容研究基线中的安装参数、来源解析器和安装器。DSH 语法核对来自 `@deepseek-ai/dsh@0.2.2-rc.1` CLI 与 `@deepseek-ai/dsh-plugin-manager@0.2.2-rc.1` 本地 tgz 解析代码。 [安装参数](https://github.com/NousResearch/hermes-agent/blob/8c0fe7fe9af01ffbbdc718bc8e30e76e9a6e7316/hermes_cli/subcommands/plugins.py) · [来源解析器](https://github.com/NousResearch/hermes-agent/blob/8c0fe7fe9af01ffbbdc718bc8e30e76e9a6e7316/hermes_cli/plugins_cmd.py) · [安装器](https://github.com/NousResearch/hermes-agent/blob/8c0fe7fe9af01ffbbdc718bc8e30e76e9a6e7316/hermes_cli/plugins_cmd_install.py)
 
 本次没有执行真实宿主安装或 GitHub Actions。源码、包和独立 Node 启动验证通过，不代替实际宿主版本兼容性验收。各子目录保留自己的 MIT 许可证和第三方声明。
