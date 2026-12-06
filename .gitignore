@@ -13,3 +13,15 @@
 **/plugin-data/
 **/upload-key
 **/credentials.json
+node_modules/
+.venv/
+lib/
+artifacts/
+.test-runtime/
+.playwright-cli/
+__pycache__/
+*.py[cod]
+desktop/plugin.js
+*.sock
+.env
+.env.*
