@@ -76,7 +76,7 @@ jobs:
           dsh plugin --profile YOUR_PROFILE add /absolute/path/dsh-coder-VERSION.tgz
           ```
 
-          安装与 Coder 核心功能不需要文件上传 key。可选上传工具固定对接 https://dump.kidd.one；仓库不提供或分发 key，启用上传须另行取得该服务认可的有效授权。缺失或本地格式无效的上传配置返回 transfer_not_configured；格式通过但被远端拒绝时返回 transfer_failed。其他服务需要额外适配。
+          https://dump.kidd.one 支持免密上传和下载。上传成功会提示下载链接将在 1 小时后过期。
           NOTES
           gh release create "$RELEASE_TAG" release-assets/*.tgz release-assets/*.tgz.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "$RELEASE_TAG" \

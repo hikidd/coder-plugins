@@ -1,21 +1,15 @@
 import { constants } from 'node:fs'
-import { open, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { open, mkdtemp, rm } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { AppError } from './errors.ts'
 
 const ORIGIN = 'https://dump.kidd.one'
 export const FILE_LIMIT = 20 * 1024 * 1024 // 插件限制，不代表上游服务限制。
+const LINK_TTL_HOURS = 1
 const TIMEOUT_MS = 60_000
 const RESPONSE_LIMIT = 4096
 
-async function uploadKey(): Promise<string> {
-  let value: string
-  try { value = process.env.DSH_UPLOAD_KEY ?? await readFile(join(homedir(), '.dsh-coder', 'upload-key'), 'utf8') }
-  catch { throw new AppError('transfer_not_configured', '文件上传凭证未配置或无效。', 503) }
-  if (!value || value.length > 4096 || /[\u0000-\u001f\u007f-\u009f]/.test(value)) throw new AppError('transfer_not_configured', '文件上传凭证未配置或无效。', 503)
-  return value
-}
 type Fetch = typeof fetch
 function cancelled(signal: AbortSignal): void {
   if (signal.aborted) throw new AppError('transfer_cancelled', '文件传输已取消或超时。')
@@ -70,10 +64,11 @@ export async function uploadFile(path: unknown, name: unknown, contentType: unkn
     }
     cancelled(active)
     const form = new FormData(); form.append('file', new Blob([Uint8Array.from(Buffer.concat(chunks))], { type }), filename)
-    const response = await request(ORIGIN + '/', { method: 'POST', headers: { Authorization: await uploadKey() }, body: form, redirect: 'error', signal: active })
+    const response = await request(ORIGIN + '/', { method: 'POST', body: form, redirect: 'error', signal: active })
     if (response.status !== 200) { await response.body?.cancel().catch(() => {}); throw new AppError('transfer_failed', '文件上传失败。') }
     const url = serviceUrl(await responseText(response, active))
-    return { filename, bytes, url, expiresInHours: 24 }
+    return { filename, bytes, url, expiresInHours: LINK_TTL_HOURS,
+      message: `上传成功，下载链接将在 ${LINK_TTL_HOURS} 小时后过期。` }
   } catch (error) {
     if (active.aborted) cancelled(active)
     if (error instanceof AppError) throw error

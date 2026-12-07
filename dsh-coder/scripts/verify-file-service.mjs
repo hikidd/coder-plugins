@@ -1,4 +1,4 @@
-// 仅上传合成数据，调用构建包的真实 DSH 工具管线，确认运行时鉴权与 dump 文件往返。
+// 仅上传合成数据，调用构建包的真实 DSH 工具管线，验证免密上传和下载，并核对链接有效期提示。
 import { Context } from '@deepseek-ai/cordis'
 import ToolsService from '@deepseek-ai/dsh-tools'
 import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native'
@@ -43,6 +43,7 @@ try {
     await writeFile(path, bytes, { mode: 0o600 })
     const uploaded = await tool('coder_upload_file', { path, filename: name, contentType: type })
     if (new URL(uploaded.url).origin !== 'https://dump.kidd.one' || uploaded.bytes !== bytes.length) throw new Error('上传返回的服务域名或字节数不一致')
+    if (uploaded.expiresInHours !== 1 || uploaded.message !== '上传成功，下载链接将在 1 小时后过期。') throw new Error('上传结果缺少 1 小时有效期提示')
     const downloaded = await tool('coder_download_file', { url: uploaded.url })
     try {
       const actual = await readFile(downloaded.path)

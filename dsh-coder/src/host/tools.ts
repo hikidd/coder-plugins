@@ -31,7 +31,7 @@ export function createTools(control: SessionControl, terminals = true): ToolDefi
     },
   })
   const files = [
-    tool('coder_upload_file', '需要把 Host 上的附件交给 cc 会话时调用。提供 DSH Host 可读取的绝对路径；Host 路径不等于远端工作区路径。将返回的临时 URL 通过 coder_send_task 交给 cc，告知其免密下载。上传不代表 cc 已读取文件或图片。凭证由插件内部处理；插件限制 20 MiB。', {
+    tool('coder_upload_file', '需要把 Host 上的附件交给 cc 会话时调用。提供 DSH Host 可读取的绝对路径；Host 路径不等于远端工作区路径。文件免密上传，返回 1 小时后过期的临时 URL。通过 coder_send_task 将 URL 交给 cc，告知其免密下载。上传不代表 cc 已读取文件或图片。插件限制 20 MiB。', {
       path: { type: 'string', required: true, description: 'DSH Host 可读取的普通文件绝对路径，不是远端工作区路径。' },
       filename: { type: 'string', description: '可选原始文件名，默认取路径末尾。' },
       contentType: { type: 'string', description: '可选 MIME 类型，默认 application/octet-stream。' },

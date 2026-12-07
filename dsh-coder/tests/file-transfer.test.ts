@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { downloadFile, uploadFile, FILE_LIMIT } from '../src/host/file-transfer.ts'
@@ -9,52 +9,50 @@ const signal = () => new AbortController().signal
 const url = 'https://dump.kidd.one/example'
 const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected
 
-test('upload sends bounded file as multipart with internal authorization and rejects redirects', async t => {
+test('上传使用无鉴权头的 multipart 请求，成功结果提示 1 小时过期，并拒绝重定向', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-test-')); t.after(() => rm(dir, { recursive: true, force: true }))
-  const previousKey = process.env.DSH_UPLOAD_KEY; process.env.DSH_UPLOAD_KEY = 'test-upload-key'
-  t.after(() => { if (previousKey === undefined) delete process.env.DSH_UPLOAD_KEY; else process.env.DSH_UPLOAD_KEY = previousKey })
   const path = join(dir, 'hello.txt'); await writeFile(path, 'hello')
   const request: typeof fetch = async (input, init) => {
     assert.equal(input, 'https://dump.kidd.one/'); assert.equal(init?.method, 'POST'); assert.equal(init?.redirect, 'error')
-    const authorization = new Headers(init?.headers).get('authorization'); assert(authorization && !authorization.startsWith('Bearer '))
+    assert.deepEqual([...new Headers(init?.headers)], [])
     const file = (init?.body as FormData).get('file') as File
     assert.equal(file.name, 'original.txt'); assert.equal(file.type, 'text/plain'); assert.equal(await file.text(), 'hello')
     return new Response(url)
   }
-  assert.deepEqual(await uploadFile(path, 'original.txt', 'text/plain', signal(), request), { filename: 'original.txt', bytes: 5, url, expiresInHours: 24 })
+  assert.deepEqual(await uploadFile(path, 'original.txt', 'text/plain', signal(), request), {
+    filename: 'original.txt', bytes: 5, url, expiresInHours: 1, message: '上传成功，下载链接将在 1 小时后过期。',
+  })
   await assert.rejects(uploadFile(path, undefined, undefined, signal(), async () => new Response('private response', { status: 302 })), code('transfer_failed'))
   for (const rejected of ['https://img.kidd.one/a', 'https://dump.kidd.one.evil/a', 'https://evil.example/']) await assert.rejects(uploadFile(path, undefined, undefined, signal(), async () => new Response(rejected)), code('invalid_file_url'))
 })
 
-test('upload resolves runtime credentials and rejects invalid or missing credentials', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-key-test-'))
-  const previousHome = process.env.HOME; const previousKey = process.env.DSH_UPLOAD_KEY
-  t.after(async () => {
-    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome
-    if (previousKey === undefined) delete process.env.DSH_UPLOAD_KEY; else process.env.DSH_UPLOAD_KEY = previousKey
-    await rm(dir, { recursive: true, force: true })
+test('旧上传 key 未设置、已设置或无效时，请求和结果均相同', async t => {
+  const previous = process.env.DSH_UPLOAD_KEY
+  t.after(() => {
+    if (previous === undefined) delete process.env.DSH_UPLOAD_KEY
+    else process.env.DSH_UPLOAD_KEY = previous
   })
-  process.env.HOME = dir; delete process.env.DSH_UPLOAD_KEY
-  const path = join(dir, 'file'); await writeFile(path, 'content')
-  let sentKey: string | null = null; let calls = 0
-  const request: typeof fetch = async (_input, init) => { calls++; sentKey = new Headers(init?.headers).get('authorization'); return new Response(url) }
-  await assert.rejects(uploadFile(path, undefined, undefined, signal(), request), error => (error as { code?: string; status?: number }).code === 'transfer_not_configured' && (error as { status?: number }).status === 503)
-  await mkdir(join(dir, '.dsh-coder')); await writeFile(join(dir, '.dsh-coder', 'upload-key'), 'file-key')
-  await uploadFile(path, undefined, undefined, signal(), request); assert.equal(sentKey, 'file-key')
-  process.env.DSH_UPLOAD_KEY = 'environment-key'
-  await uploadFile(path, undefined, undefined, signal(), request); assert.equal(sentKey, 'environment-key')
-  for (const invalid of ['', 'bad\nkey', 'x'.repeat(4097)]) {
-    process.env.DSH_UPLOAD_KEY = invalid
-    await assert.rejects(uploadFile(path, undefined, undefined, signal(), request), error => (error as { code?: string; status?: number }).code === 'transfer_not_configured' && (error as { status?: number }).status === 503)
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-test-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'hello.txt')
+  await writeFile(path, 'hello')
+  let calls = 0
+  const request: typeof fetch = async (input, init) => {
+    calls++
+    assert.equal(input, 'https://dump.kidd.one/')
+    assert.equal(init?.method, 'POST')
+    assert.deepEqual([...new Headers(init?.headers)], [])
+    const file = (init?.body as FormData).get('file') as File
+    assert.equal(await file.text(), 'hello')
+    return new Response(url)
   }
-  delete process.env.DSH_UPLOAD_KEY; await writeFile(join(dir, '.dsh-coder', 'upload-key'), 'file-key\n')
-  await assert.rejects(uploadFile(path, undefined, undefined, signal(), request), error => (error as { code?: string; status?: number }).code === 'transfer_not_configured' && (error as { status?: number }).status === 503)
-  await rm(join(dir, '.dsh-coder', 'upload-key')); await mkdir(join(dir, '.dsh-coder', 'upload-key'))
-  await assert.rejects(uploadFile(path, undefined, undefined, signal(), request), error => {
-    const result = error as { code?: string; status?: number; message?: string }
-    return result.code === 'transfer_not_configured' && result.status === 503 && !result.message?.includes(dir)
-  })
-  assert.equal(calls, 2)
+  delete process.env.DSH_UPLOAD_KEY
+  const expected = await uploadFile(path, undefined, undefined, signal(), request)
+  for (const value of ['synthetic-legacy-key', '', 'invalid\nkey']) {
+    process.env.DSH_UPLOAD_KEY = value
+    assert.deepEqual(await uploadFile(path, undefined, undefined, signal(), request), expected)
+  }
+  assert.equal(calls, 4)
 })
 
 test('downloads without authorization into private temporary location', async t => {

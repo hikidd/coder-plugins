@@ -1,6 +1,6 @@
 {
   "name": "dsh-coder",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "Native Coder workspace and persistent cc terminal panel for DeepSeek Harness",
   "type": "module",
   "license": "MIT",

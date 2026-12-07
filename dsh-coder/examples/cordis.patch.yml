@@ -5,6 +5,7 @@
     directory: /home/coder/workspace
     sessionPrefix: claude-
     terminals: true
+    # dump.kidd.one 上传和下载均免密。下载链接 1 小时后过期。
     # 仅受信任的管理员可配置。默认自动探测 Agent 用户的 default / claude socket。
     # tmuxSocket: my-coder-tmux
     # 自定义 socket/prefix 时只允许附着；不调用默认 ccN 启动器。

@@ -25,6 +25,7 @@ def verify(archive: Path) -> dict:
         manifest = json.loads(read("package.json"))
         assert manifest["name"] == "dsh-coder"
         assert manifest["version"] == json.loads((Path(__file__).resolve().parents[1] / "package.json").read_text())["version"], "发行包版本与源码清单不一致"
+        assert archive.name == f"dsh-coder-{manifest['version']}.tgz", "包版本与归档文件名不一致"
         assert manifest["main"] == "./lib/index.js"
         assert manifest["dsh"]["bundle"]["patch"] == "./cordis.patch.yml"
         host = read("lib/index.js")
