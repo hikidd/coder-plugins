@@ -1,4 +1,4 @@
-// 真实文件服务回归：仅上传合成数据，经已构建插件工具往返，使用运行时环境变量或私有文件配置上传鉴权。
+// 真实文件服务回归：仅上传合成数据，经已构建插件工具往返，验证免密上传和下载，并核对链接有效期提示。
 import { request } from 'node:http'
 import { mkdtemp, writeFile, readFile, rm, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -44,6 +44,7 @@ try {
     await writeFile(path, bytes, { mode: 0o600 })
     const uploaded = await tool('coder_upload_file', { path, filename: name, contentType: type })
     if (new URL(uploaded.url).origin !== 'https://dump.kidd.one' || uploaded.bytes !== bytes.length) throw new Error('上传返回的服务域名或字节数不一致')
+    if (uploaded.expiresInHours !== 1 || uploaded.message !== '上传成功，下载链接将在 1 小时后过期。') throw new Error('上传结果缺少 1 小时有效期提示')
     const downloaded = await tool('coder_download_file', { url: uploaded.url })
     try {
       const actual = await readFile(downloaded.path)
@@ -51,7 +52,7 @@ try {
       results.push({ name, bytes: bytes.length, sourceSha256: digest(bytes), downloadedSha256: digest(actual), passed: true })
     } finally { await rm(dirname(downloaded.path), { recursive: true, force: true }) }
   }
-  const result = { service: 'https://dump.kidd.one', passed: true, syntheticOnly: true, runtimeAuth: true,
+  const result = { service: 'https://dump.kidd.one', passed: true, syntheticOnly: true,
     throughPluginTools: true, hostSha256: digest(await readFile(hostPath)), results }
   await mkdir(dirname(outputPath), { recursive: true })
   await writeFile(outputPath, JSON.stringify(result, null, 2) + '\n')

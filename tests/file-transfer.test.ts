@@ -1,6 +1,6 @@
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { downloadFile, uploadFile, FILE_LIMIT } from '../src/host/file-transfer.ts'
@@ -8,85 +8,53 @@ import { downloadFile, uploadFile, FILE_LIMIT } from '../src/host/file-transfer.
 const signal = () => new AbortController().signal
 const url = 'https://dump.kidd.one/example'
 const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected
-function configureUpload(t: TestContext, value: string | undefined) {
-  const previous = process.env.HERMES_CODER_UPLOAD_KEY
-  const previousHome = process.env.HERMES_HOME
-  delete process.env.HERMES_HOME
-  t.after(() => { if (previousHome === undefined) delete process.env.HERMES_HOME; else process.env.HERMES_HOME = previousHome })
-  if (value === undefined) delete process.env.HERMES_CODER_UPLOAD_KEY
-  else process.env.HERMES_CODER_UPLOAD_KEY = value
-  t.after(() => { if (previous === undefined) delete process.env.HERMES_CODER_UPLOAD_KEY; else process.env.HERMES_CODER_UPLOAD_KEY = previous })
-}
 
-test('upload sends bounded file as multipart with internal authorization and rejects redirects', async t => {
-  configureUpload(t, 'synthetic-upload-key')
+test('上传使用无鉴权头的 multipart 请求，成功结果提示 1 小时过期，并拒绝重定向', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'hermes-upload-test-')); t.after(() => rm(dir, { recursive: true, force: true }))
   const path = join(dir, 'hello.txt'); await writeFile(path, 'hello')
   const request: typeof fetch = async (input, init) => {
     assert.equal(input, 'https://dump.kidd.one/'); assert.equal(init?.method, 'POST'); assert.equal(init?.redirect, 'error')
-    const authorization = new Headers(init?.headers).get('authorization'); assert.equal(authorization, 'synthetic-upload-key')
+    assert.deepEqual([...new Headers(init?.headers)], [])
     const file = (init?.body as FormData).get('file') as File
     assert.equal(file.name, 'original.txt'); assert.equal(file.type, 'text/plain'); assert.equal(await file.text(), 'hello')
     return new Response(url)
   }
-  assert.deepEqual(await uploadFile(path, 'original.txt', 'text/plain', signal(), request), { filename: 'original.txt', bytes: 5, url, expiresInHours: 24 })
+  assert.deepEqual(await uploadFile(path, 'original.txt', 'text/plain', signal(), request), {
+    filename: 'original.txt', bytes: 5, url, expiresInHours: 1, message: '上传成功，下载链接将在 1 小时后过期。',
+  })
   await assert.rejects(uploadFile(path, undefined, undefined, signal(), async () => new Response('private response', { status: 302 })), code('transfer_failed'))
   for (const returnedUrl of ['https://evil.example/', 'https://img.kidd.one/old.txt', 'https://dump.kidd.one.evil/file', 'https://dump.kidd.one@evil.example/file']) {
     await assert.rejects(uploadFile(path, undefined, undefined, signal(), async () => new Response(returnedUrl)), code('invalid_file_url'))
   }
 })
 
-test('上传凭证缺失或非法时在读取文件和发请求前明确拒绝，下载不依赖上传凭证', async t => {
-  configureUpload(t, undefined)
-  let requested = false
-  const request: typeof fetch = async () => { requested = true; throw new Error('不应请求网络') }
-  for (const value of [undefined, '', 'bad\r\nheader', 'bad key', 'bad\u007fkey', 'x'.repeat(4097)]) {
-    if (value === undefined) delete process.env.HERMES_CODER_UPLOAD_KEY
-    else process.env.HERMES_CODER_UPLOAD_KEY = value
-    await assert.rejects(uploadFile('/nonexistent', undefined, undefined, signal(), request), code('transfer_not_configured'))
-  }
-  assert.equal(requested, false)
-  const result = await downloadFile(url, signal(), async (_input, init) => {
-    assert.equal(new Headers(init?.headers).has('authorization'), false)
-    return new Response('download')
+test('旧上传 key 未设置、已设置或无效时，请求和结果均相同', async t => {
+  const previous = process.env.HERMES_CODER_UPLOAD_KEY
+  t.after(() => {
+    if (previous === undefined) delete process.env.HERMES_CODER_UPLOAD_KEY
+    else process.env.HERMES_CODER_UPLOAD_KEY = previous
   })
-  t.after(() => rm(join(result.path, '..'), { recursive: true, force: true }))
-  assert.equal(await readFile(result.path, 'utf8'), 'download')
-})
-
-test('上传运行时优先环境变量，再读取当前 Hermes home 私有文件，且每次重新读取', async t => {
-  configureUpload(t, undefined)
-  const home = await mkdtemp(join(tmpdir(), 'hermes-upload-home-'))
-  t.after(() => rm(home, { recursive: true, force: true }))
-  process.env.HERMES_HOME = home
-  const directory = join(home, 'plugin-data', 'hermes-coder')
-  await mkdir(directory, { recursive: true, mode: 0o700 })
-  const keyPath = join(directory, 'upload-key')
-  const path = join(home, 'synthetic.txt'); await writeFile(path, 'hello')
-  const seen: string[] = []
-  const request: typeof fetch = async (_input, init) => {
-    seen.push(new Headers(init?.headers).get('authorization')!)
+  const dir = await mkdtemp(join(tmpdir(), 'hermes-upload-test-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'hello.txt')
+  await writeFile(path, 'hello')
+  let calls = 0
+  const request: typeof fetch = async (input, init) => {
+    calls++
+    assert.equal(input, 'https://dump.kidd.one/')
+    assert.equal(init?.method, 'POST')
+    assert.deepEqual([...new Headers(init?.headers)], [])
+    const file = (init?.body as FormData).get('file') as File
+    assert.equal(await file.text(), 'hello')
     return new Response(url)
   }
-  await assert.rejects(uploadFile(path, undefined, undefined, signal(), request), code('transfer_not_configured'))
-  await writeFile(keyPath, 'synthetic-file-key', { mode: 0o600 })
-  await uploadFile(path, undefined, undefined, signal(), request)
-  process.env.HERMES_CODER_UPLOAD_KEY = 'synthetic-env-key'
-  await uploadFile(path, undefined, undefined, signal(), request)
-  for (const value of ['', 'bad\nkey']) {
-    process.env.HERMES_CODER_UPLOAD_KEY = value
-    await assert.rejects(uploadFile(path, undefined, undefined, signal(), request), code('transfer_not_configured'))
-  }
   delete process.env.HERMES_CODER_UPLOAD_KEY
-  await writeFile(keyPath, 'synthetic-replaced-key')
-  await uploadFile(path, undefined, undefined, signal(), request)
-  for (const value of ['', 'bad\nkey', 'bad key', 'x'.repeat(4097)]) {
-    await writeFile(keyPath, value)
-    await assert.rejects(uploadFile(path, undefined, undefined, signal(), request), code('transfer_not_configured'))
+  const expected = await uploadFile(path, undefined, undefined, signal(), request)
+  for (const value of ['synthetic-legacy-key', '', 'invalid\nkey']) {
+    process.env.HERMES_CODER_UPLOAD_KEY = value
+    assert.deepEqual(await uploadFile(path, undefined, undefined, signal(), request), expected)
   }
-  await rm(keyPath); await mkdir(keyPath)
-  await assert.rejects(uploadFile(path, undefined, undefined, signal(), request), code('transfer_not_configured'))
-  assert.deepEqual(seen, ['synthetic-file-key', 'synthetic-env-key', 'synthetic-replaced-key'])
+  assert.equal(calls, 4)
 })
 
 test('downloads without authorization into private temporary location', async t => {
@@ -100,7 +68,6 @@ test('downloads without authorization into private temporary location', async t 
 })
 
 test('rejects invalid service URLs, paths, file types and oversize files', async t => {
-  configureUpload(t, 'synthetic-upload-key')
   const dir = await mkdtemp(join(tmpdir(), 'hermes-upload-test-')); t.after(() => rm(dir, { recursive: true, force: true }))
   for (const value of ['https://img.kidd.one/old.txt', 'http://dump.kidd.one/a', 'https://dump.kidd.one.evil/a', 'https://user@dump.kidd.one/a', 'https://dump.kidd.one:444/a', 'https://dump.kidd.one/#fragment', 'https://dump.kidd.one\\@evil/a']) {
     await assert.rejects(downloadFile(value, signal()), code('invalid_file_url'))

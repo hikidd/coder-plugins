@@ -1,6 +1,8 @@
 # hermes-coder
 
-由 Hermes 加载的 Coder 插件，版本 **1.1.12**。同步 dsh-coder v1.0.11 的工作台、共享终端、交互菜单、会话结束与文件工具，保留 Hermes SDK 页面、原生工具和可信身份接入。
+由 Hermes 加载的 Coder 插件，版本 **1.1.13**。同步 dsh-coder v1.0.11 的工作台、共享终端、交互菜单、会话结束与文件工具，保留 Hermes SDK 页面、原生工具和可信身份接入。
+
+1.1.13 同步 `dump.kidd.one` 的规则。文件上传和下载均免密，下载链接 1 小时后过期。
 
 1.1.12 修复网关重启后私有核心退出时的启动恢复。记录进程已退出，且当前 profile 的 socket 文件身份匹配、实际连接返回 `ECONNREFUSED` 时，桥接清理残留文件和旧进程记录并启动新核心。仍可连接的 socket 保留并报告运行冲突。
 
@@ -20,7 +22,7 @@
 
 1.1.4 引入 default/coder-manager 白名单和 profile 命名空间隔离；该版的严格 `home == launch` 限制已由 1.1.5 的精确路由路径校验替代。机器 owner、local/desktop 及真实任务会话校验保留。
 
-1.1.3 将上传、下载及链接校验统一迁移到 `https://dump.kidd.one`。当前上传鉴权改为运行时配置，方式见下文“文件传输”。旧 img 域名的链接不再接受。补充修复本机 CLI 的空任务 profile：仅在宿主已验证默认启动环境、相关任务局部身份已绑定的前提下，将空串视为 `default`；其余身份校验不变。
+1.1.3 将上传、下载及链接校验统一迁移到 `https://dump.kidd.one`。旧 img 域名的链接不再接受。补充修复本机 CLI 的空任务 profile：仅在宿主已验证默认启动环境、相关任务局部身份已绑定的前提下，将空串视为 `default`；其余身份校验不变。
 
 1.1.2 修正会话终端的字体回退：`ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Apple Symbols", monospace`。移除 Linux 专用字体名称；xterm 直接使用完整等宽栈，不再删除 `monospace` 后拼入普通界面字体。普通界面继续使用系统无衬线字体。已查看用户提供的 MacBook 截图并完成 Linux Chromium 实际终端字体与字符宽度回归，真实 macOS 字形效果仍需安装后确认。
 
@@ -89,11 +91,11 @@ DSH 插件和 Release 工作流位于同仓的 `dsh` 分支。DSH 用户仍从 G
 
 ### 在目标 profile 安装统一版本
 
-所有 profile 安装同一份 1.1.12 完整包，避免 default 与 Bot 使用不同版本。将包保存到目标机器的 `~/Downloads/`；以下以 coder-manager 为例，ops/researcher 等替换命令中的 profile 名称及 PROFILE_HOME，default 使用实际 Hermes 根目录。命令不会启动或停止其他 profile 的服务。
+所有 profile 安装同一份 1.1.13 完整包，避免 default 与 Bot 使用不同版本。将包保存到目标机器的 `~/Downloads/`；以下以 coder-manager 为例，ops/researcher 等替换命令中的 profile 名称及 PROFILE_HOME，default 使用实际 Hermes 根目录。命令不会启动或停止其他 profile 的服务。
 
 ```bash
 set -e
-PACKAGE="$HOME/Downloads/hermes-coder-1.1.12.tar.gz"
+PACKAGE="$HOME/Downloads/hermes-coder-1.1.13.tar.gz"
 PROFILE_HOME="$HOME/.hermes/profiles/coder-manager"
 sha256sum "$PACKAGE"  # 与随包 .sha256 或本次交付摘要逐字核对后再继续
 hermes --profile coder-manager plugins disable hermes-coder
@@ -107,7 +109,7 @@ hermes --profile coder-manager plugins enable hermes-coder
 hermes --profile coder-manager plugins list
 ```
 
-按宿主提示让现有网关重载 coder-manager 插件；支持 default 启动的单网关路由到标准 coder-manager home，无需新增网关进程。任意合法 profile 均按相同规则验证其直接目录。进入 coder-manager 的插件页面单独登录 Coder；不继承 default 的登录。文件工具仍无需 Coder 登录，文件服务保持 `https://dump.kidd.one`，上传前需按下文配置运行时 key，下载不需要上传 key。
+按宿主提示让现有网关重载 coder-manager 插件；支持 default 启动的单网关路由到标准 coder-manager home，无需新增网关进程。任意合法 profile 均按相同规则验证其直接目录。进入 coder-manager 的插件页面单独登录 Coder；不继承 default 的登录。文件工具仍无需 Coder 登录，文件服务使用 `https://dump.kidd.one`，上传和下载均免密。
 
 ## 配置与私有数据
 
@@ -115,7 +117,6 @@ hermes --profile coder-manager plugins list
 
 | 变量 | 含义 |
 | --- | --- |
-| `HERMES_CODER_UPLOAD_KEY` | 文件服务上传 key；优先于当前 `HERMES_HOME` 下的私有 `plugin-data/hermes-coder/upload-key` 文件 |
 | `HERMES_CODER_NODE` | Node 可执行文件绝对路径；未设置时从服务进程的 PATH 查找 |
 | `HERMES_CODER_TERMINAL_CONFIG` | 可信 JSON，仅允许 `directory`、`sessionPrefix`、`tmuxSocket`、`terminals` |
 
@@ -149,8 +150,8 @@ Coder Token 默认只保存在内存中。选择“记住登录”会写入上�
 | `coder_interrupt` | 发送一次中断，不结束 tmux 会话 |
 | `coder_send_keys` | 基于最新活动视口操作菜单、回答和已授权的确认 |
 | `coder_stop_session` | 正常退出，或按明确要求强制结束指定会话 |
-| `coder_upload_file` | 上传 Hermes Host 本地文件到 dump.kidd.one，返回临时 URL |
-| `coder_download_file` | 将该服务 URL 下载到 Hermes Host 私有临时目录 |
+| `coder_upload_file` | 免密上传 Hermes Host 本地文件，返回 1 小时后过期的下载链接 |
+| `coder_download_file` | 通过该服务 URL 免密下载到 Hermes Host 私有临时目录 |
 
 推荐流程：页面登录 → 对话选择工作区和槽位 → 调用 `coder_read_output` 读取活动视口 → 普通任务用 `inputCursor`，菜单按键用最新 `nextCursor`，并为每个操作提供唯一 requestId。`view: history` 可查看有限历史。正文刷新不一定使 inputCursor 失效，手动输入、菜单变化或其他输入会使旧观察失效；收到 `stale_output` 后重新观察，不自动重发未知结果。
 
@@ -160,24 +161,17 @@ Coder Token 默认只保存在内存中。选择“记住登录”会写入上�
 
 ### 文件传输
 
-文件工具统一使用 `https://dump.kidd.one`。**上传鉴权在运行时读取，源码构建和发行包不内置 key。** 上传通过 Host 发起 multipart `file` 请求，使用既有专用鉴权；下载不携带上传 key。参数和返回值都是 JSON，文件内容由插件内部 Node 核心直接传输，不经过页面 JSON 接口。文件工具要求可信 Hermes 对话，不要求 Coder 登录；`terminals:false` 时这两个工具仍可使用。
+文件工具统一使用 `https://dump.kidd.one`。上传和下载均免密。上传由 Host 发起 multipart `file` 请求，工具参数和结果均为 JSON。文件工具要求可信 Hermes 对话，`terminals:false` 时仍可使用。
 
-管理员可选择以下任一方式提供上传 key：
+`coder_upload_file` 的 `path` 是 Hermes Host 可读取的普通文件绝对路径，不是远端工作区路径。将返回的文件名和临时 URL 通过 `coder_send_task` 交给 cc，并要求它下载后实际读取；反向由 cc 返回服务 URL，再使用 `coder_download_file` 保存到 Host 私有临时目录。任务正文只传文件名、URL 和下载要求。
 
-- 在 `~/.hermes/.env`（使用其他 profile 时为实际 Hermes home 下的 `.env`）添加 `HERMES_CODER_UPLOAD_KEY=...`，确保 Hermes 加载后将变量传给插件 Node Host；也可直接为宿主进程设置该环境变量。
-- 将 key 原样写入 `$HERMES_HOME/plugin-data/hermes-coder/upload-key`。`HERMES_HOME` 必须指向实际 profile；插件不猜测其他 profile 的路径。父目录建议 `0700`、文件 `0600`，可用 `printf '%s' "$HERMES_CODER_UPLOAD_KEY" > "$HERMES_HOME/plugin-data/hermes-coder/upload-key"` 写入已设置的 key，避免尾换行。
-
-环境变量优先；只有变量未设置时才尝试私有文件，文件不存在则跳过。key 必须非空、长度不超过 4096，不能包含空格、控制字符或换行；空串或非法环境值不会回退到文件。缺少或无效配置时，上传在读取待传文件及联网前返回 `transfer_not_configured`；下载不依赖上传配置。环境配置变更需随宿主正常重载生效，私有文件在每次上传时读取。不要将私有文件或 `.env` 提交到仓库。
-
-`coder_upload_file` 的 `path` 是 Hermes Host 可读取的普通文件绝对路径，不是远端工作区路径。将返回的文件名和临时 URL 通过 `coder_send_task` 交给 cc，并要求它下载后实际读取；反向由 cc 返回服务 URL，再使用 `coder_download_file` 保存到 Host 私有临时目录。上传 key 不进入任务正文和工具结果，不把二进制或 Base64 塞进 task。
-
-插件单文件限制 20 MiB、传输超时 60 秒；Python 文件调用单独使用 75 秒读取预算。链接 24 小时有效期来自服务声明。上传、下载或投递成功均不表示模型已经读取内容；宿主附件引用转路径和图片渲染不在当前工具能力中。下载结果保存在系统临时目录，使用完毕后可删除该次下载目录。
+插件单文件限制 20 MiB、传输超时 60 秒；Python 文件调用单独使用 75 秒读取预算。上传成功时会提示下载链接将在 1 小时后过期，并返回 `expiresInHours: 1`。上传、下载或投递成功均不表示模型已经读取内容；宿主附件引用转路径和图片渲染不在当前工具能力中。下载结果保存在系统临时目录，使用完毕后可删除该次下载目录。
 
 普通 JSON 请求使用宿主 `ctx.rest`；宿主接口不接受 AbortSignal，所以页面取消只会停止等待并丢弃结果，不能撤销已经发出的宿主请求。打开终端前读取 `state.terminalTransport`：`snapshot` 使用有限 JSON 请求轮询活动视口，不请求 `terminal/stream`；`sse` 沿用同源认证 fetch 和 NDJSON 逐块转发；旧版后端缺少该字段（以及 null/空串）也按原 in_process 行为使用此流。只有明确 `snapshot` 才轮询，未知非空模式报错。流式读取可真正取消（标识名为 `sse`，现有线格式仍是 NDJSON）。host 的流接口直接返回 409，避免误入无限缓冲；认证、登录代次和视图权限与原接口相同。
 
 ## 本地开发与验证
 
-以下为维护者源码构建步骤，安装者可使用上文的完整发行包。构建不读取或注入上传 key，无需上传鉴权即可完成。上传时再读取运行时环境或当前 Hermes home 下的私有文件；key 不进入前端、构建产物、工具定义或文档。
+以下为维护者源码构建步骤，安装者可使用上文的完整发行包。
 
 ```bash
 node --version  # 必须 >=24.9.0
@@ -201,11 +195,11 @@ python3 -I "$TEAM_DIR/scripts/team_ai_project.py" tests bridge check /absolute/p
 python3 -I "$TEAM_DIR/scripts/team_ai_project.py" tests file-service test /absolute/path/hermes-coder
 ```
 
-`file-service test` 使用构建后的 Node 核心及真实插件工具向 `dump.kidd.one` 上传合成文本和 PNG，再下载比较字节和 SHA256；运行前通过 `HERMES_CODER_UPLOAD_KEY` 或私有文件配置上传鉴权，以验证运行时读取；未配置时上传返回 `transfer_not_configured`。证据保存在 `artifacts/file-service-dump-verification.json`，不记录 key 或临时下载 URL。
+`file-service test` 使用构建后的 Node 核心及真实插件工具向 `dump.kidd.one` 上传合成文本和 PNG，再下载比较字节和 SHA256；脚本也核对上传结果的 1 小时过期提示。证据保存在 `artifacts/file-service-dump-verification.json`。
 
 浏览器验证使用 `scripts/browser-server.py`、`tests/fixtures/mock-coder.ts` 和共享 React 的 SDK 适配夹具；测试入口为 `tests/hermes-ui.playwright.js`。先构建 `build:browser-fixture`，再通过服务 adapter 启动 `mock` 和 `browser`。必须显式提供当前会话范围内的 `MOCK_CODER_PORT`、`FIXTURE_PORT` 以及 Node 运行时。夹具只含合成 Coder 数据，不能作为真实 Hermes 宿主验收的替代品。
 
-打包脚本采用固定文件清单，产物为 `artifacts/hermes-coder-1.1.12.tar.gz` 和 `.sha256`。不包含 `node_modules`、虚拟环境、测试运行数据、登录信息或浏览器状态。
+打包脚本采用固定文件清单，产物为 `artifacts/hermes-coder-1.1.13.tar.gz` 和 `.sha256`。不包含 `node_modules`、虚拟环境、测试运行数据、登录信息或浏览器状态。
 
 ## 发布到 dist 仓
 

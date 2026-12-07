@@ -1,26 +1,16 @@
 import { constants } from 'node:fs'
-import { open, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { open, mkdtemp, rm } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AppError } from './errors.ts'
 
 const ORIGIN = 'https://dump.kidd.one'
 export const FILE_LIMIT = 20 * 1024 * 1024 // 插件限制，不代表上游服务限制。
+const LINK_TTL_HOURS = 1
 const TIMEOUT_MS = 60_000
 const RESPONSE_LIMIT = 4096
 
 type Fetch = typeof fetch
-async function resolveUploadKey(): Promise<string> {
-  let value = process.env.HERMES_CODER_UPLOAD_KEY
-  if (value === undefined && process.env.HERMES_HOME) {
-    try { value = await readFile(join(process.env.HERMES_HOME, 'plugin-data', 'hermes-coder', 'upload-key'), 'utf8') }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new AppError('transfer_not_configured', '无法读取文件服务上传鉴权配置。', 503)
-    }
-  }
-  if (!value || value.length > 4096 || /[\u0000-\u0020\u007f]/.test(value)) throw new AppError('transfer_not_configured', '请配置 HERMES_CODER_UPLOAD_KEY 或 Hermes home 下的私有 upload-key 文件。', 503)
-  return value
-}
 function cancelled(signal: AbortSignal): void {
   if (signal.aborted) throw new AppError('transfer_cancelled', '文件传输已取消或超时。')
 }
@@ -61,7 +51,6 @@ export async function uploadFile(path: unknown, name: unknown, contentType: unkn
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
     cancelled(active)
-    const uploadKey = await resolveUploadKey()
     handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     const stat = await handle.stat()
     if (!stat.isFile()) throw new AppError('invalid_file', '只能上传普通文件。')
@@ -75,10 +64,11 @@ export async function uploadFile(path: unknown, name: unknown, contentType: unkn
     }
     cancelled(active)
     const form = new FormData(); form.append('file', new Blob([Uint8Array.from(Buffer.concat(chunks))], { type }), filename)
-    const response = await request(ORIGIN + '/', { method: 'POST', headers: { Authorization: uploadKey }, body: form, redirect: 'error', signal: active })
+    const response = await request(ORIGIN + '/', { method: 'POST', body: form, redirect: 'error', signal: active })
     if (response.status !== 200) { await response.body?.cancel().catch(() => {}); throw new AppError('transfer_failed', '文件上传失败。') }
     const url = serviceUrl(await responseText(response, active))
-    return { filename, bytes, url, expiresInHours: 24 }
+    return { filename, bytes, url, expiresInHours: LINK_TTL_HOURS,
+      message: `上传成功，下载链接将在 ${LINK_TTL_HOURS} 小时后过期。` }
   } catch (error) {
     if (active.aborted) cancelled(active)
     if (error instanceof AppError) throw error

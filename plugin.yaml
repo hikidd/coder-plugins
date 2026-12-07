@@ -1,7 +1,7 @@
 manifest_version: 2
 api_version: 1
 name: hermes-coder
-version: 1.1.12
+version: 1.1.13
 label: Coder
 description: 管理 Coder 工作区、监控会话状态并连接持久终端，支持通过 Hermes 对话协同操作。
 license: MIT
@@ -20,4 +20,3 @@ provides_tools:
 optional_env:
   - HERMES_CODER_NODE
   - HERMES_CODER_TERMINAL_CONFIG
-  - HERMES_CODER_UPLOAD_KEY

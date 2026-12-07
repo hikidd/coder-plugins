@@ -98,8 +98,6 @@ def verify(archive, node):
         env = {**os.environ, "HERMES_CODER_SOCKET": str(private_socket),
                "HERMES_CODER_STATE_DIR": str(temporary / "state"),
                "HERMES_CODER_BRIDGE_SECRET": secret, "HERMES_CODER_TERMINAL_CONFIG": "{}"}
-        env.pop("HERMES_CODER_UPLOAD_KEY", None)
-        env["HERMES_HOME"] = str(temporary / "unconfigured-home")
         child = subprocess.Popen([str(node), str(root / "lib/host.mjs")], cwd=temporary,
                                  env=env, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -127,7 +125,7 @@ def verify(archive, node):
                                      {**headers, "X-Hermes-Coder-Context": "a" * 64,
                                       "X-Hermes-Coder-Owner": "package-verification"},
                                      {"path": str(temporary / "missing-upload.txt")})
-            assert status == 200 and upload.get("error", {}).get("code") == "transfer_not_configured", "未配置运行时上传 key 时必须明确拒绝"
+            assert status == 200 and upload.get("error", {}).get("code") == "transfer_failed", "上传不存在的本地文件应失败"
             status, legacy = request(private_socket, "/internal/tools/coder_download_file",
                                      {**headers, "X-Hermes-Coder-Context": "a" * 64,
                                       "X-Hermes-Coder-Owner": "package-verification"},
@@ -147,7 +145,7 @@ def verify(archive, node):
         assert not stderr.strip(), "打包核心有错误输出"
         return {"passed": True, "version": package["version"], "files": len(FILES),
                 "tools": len(TOOLS), "browserBytes": len(entry), "sha256": digest,
-                "standaloneNode": True, "socketCleaned": True, "missingFileAuthRejected": True,
+                "standaloneNode": True, "socketCleaned": True, "missingUploadFileRejected": True,
                 "snapshotAuthProtected": True,
                 "fileService": "https://dump.kidd.one", "legacyFileUrlRejected": True}
 
