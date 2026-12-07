@@ -1,7 +1,7 @@
 [
   {
     "name": "coder_upload_file",
-    "description": "需要把 Host 上的附件交给 cc 会话时调用。提供 Hermes Host 可读取的绝对路径；Host 路径不等于远端工作区路径。文件免密上传，返回 1 小时后过期的临时 URL。通过 coder_send_task 将 URL 交给 cc，告知其免密下载。上传不代表 cc 已读取文件或图片。插件限制 20 MiB。",
+    "description": "需要把 Host 上的附件交给 cc 会话时调用。提供 Hermes Host 可读取的绝对路径；Host 路径不等于远端工作区路径。文件免密上传，返回 30 分钟后过期的临时 URL。通过 coder_send_task 将 URL 交给 cc，告知其免密下载。上传不代表 cc 已读取文件或图片。插件限制 20 MiB。",
     "parameters": {
       "type": "object",
       "properties": {

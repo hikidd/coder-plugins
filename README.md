@@ -2,7 +2,7 @@
 
 由 Hermes 加载的 Coder 插件，版本 **1.1.13**。同步 dsh-coder v1.0.11 的工作台、共享终端、交互菜单、会话结束与文件工具，保留 Hermes SDK 页面、原生工具和可信身份接入。
 
-1.1.13 同步 `dump.kidd.one` 的规则。文件上传和下载均免密，下载链接 1 小时后过期。
+1.1.13 同步 `dump.kidd.one` 的规则。文件上传和下载均免密，下载链接 30 分钟后过期。
 
 1.1.12 修复网关重启后私有核心退出时的启动恢复。记录进程已退出，且当前 profile 的 socket 文件身份匹配、实际连接返回 `ECONNREFUSED` 时，桥接清理残留文件和旧进程记录并启动新核心。仍可连接的 socket 保留并报告运行冲突。
 
@@ -150,7 +150,7 @@ Coder Token 默认只保存在内存中。选择“记住登录”会写入上�
 | `coder_interrupt` | 发送一次中断，不结束 tmux 会话 |
 | `coder_send_keys` | 基于最新活动视口操作菜单、回答和已授权的确认 |
 | `coder_stop_session` | 正常退出，或按明确要求强制结束指定会话 |
-| `coder_upload_file` | 免密上传 Hermes Host 本地文件，返回 1 小时后过期的下载链接 |
+| `coder_upload_file` | 免密上传 Hermes Host 本地文件，返回 30 分钟后过期的下载链接 |
 | `coder_download_file` | 通过该服务 URL 免密下载到 Hermes Host 私有临时目录 |
 
 推荐流程：页面登录 → 对话选择工作区和槽位 → 调用 `coder_read_output` 读取活动视口 → 普通任务用 `inputCursor`，菜单按键用最新 `nextCursor`，并为每个操作提供唯一 requestId。`view: history` 可查看有限历史。正文刷新不一定使 inputCursor 失效，手动输入、菜单变化或其他输入会使旧观察失效；收到 `stale_output` 后重新观察，不自动重发未知结果。
@@ -165,7 +165,7 @@ Coder Token 默认只保存在内存中。选择“记住登录”会写入上�
 
 `coder_upload_file` 的 `path` 是 Hermes Host 可读取的普通文件绝对路径，不是远端工作区路径。将返回的文件名和临时 URL 通过 `coder_send_task` 交给 cc，并要求它下载后实际读取；反向由 cc 返回服务 URL，再使用 `coder_download_file` 保存到 Host 私有临时目录。任务正文只传文件名、URL 和下载要求。
 
-插件单文件限制 20 MiB、传输超时 60 秒；Python 文件调用单独使用 75 秒读取预算。上传成功时会提示下载链接将在 1 小时后过期，并返回 `expiresInHours: 1`。上传、下载或投递成功均不表示模型已经读取内容；宿主附件引用转路径和图片渲染不在当前工具能力中。下载结果保存在系统临时目录，使用完毕后可删除该次下载目录。
+插件单文件限制 20 MiB、传输超时 60 秒；Python 文件调用单独使用 75 秒读取预算。上传成功时会提示下载链接将在 30 分钟后过期，并返回 `expiresInHours: 0.5`。上传、下载或投递成功均不表示模型已经读取内容；宿主附件引用转路径和图片渲染不在当前工具能力中。下载结果保存在系统临时目录，使用完毕后可删除该次下载目录。
 
 普通 JSON 请求使用宿主 `ctx.rest`；宿主接口不接受 AbortSignal，所以页面取消只会停止等待并丢弃结果，不能撤销已经发出的宿主请求。打开终端前读取 `state.terminalTransport`：`snapshot` 使用有限 JSON 请求轮询活动视口，不请求 `terminal/stream`；`sse` 沿用同源认证 fetch 和 NDJSON 逐块转发；旧版后端缺少该字段（以及 null/空串）也按原 in_process 行为使用此流。只有明确 `snapshot` 才轮询，未知非空模式报错。流式读取可真正取消（标识名为 `sse`，现有线格式仍是 NDJSON）。host 的流接口直接返回 409，避免误入无限缓冲；认证、登录代次和视图权限与原接口相同。
 
@@ -195,7 +195,7 @@ python3 -I "$TEAM_DIR/scripts/team_ai_project.py" tests bridge check /absolute/p
 python3 -I "$TEAM_DIR/scripts/team_ai_project.py" tests file-service test /absolute/path/hermes-coder
 ```
 
-`file-service test` 使用构建后的 Node 核心及真实插件工具向 `dump.kidd.one` 上传合成文本和 PNG，再下载比较字节和 SHA256；脚本也核对上传结果的 1 小时过期提示。证据保存在 `artifacts/file-service-dump-verification.json`。
+`file-service test` 使用构建后的 Node 核心及真实插件工具向 `dump.kidd.one` 上传合成文本和 PNG，再下载比较字节和 SHA256；脚本也核对上传结果的 30 分钟过期提示。证据保存在 `artifacts/file-service-dump-verification.json`。
 
 浏览器验证使用 `scripts/browser-server.py`、`tests/fixtures/mock-coder.ts` 和共享 React 的 SDK 适配夹具；测试入口为 `tests/hermes-ui.playwright.js`。先构建 `build:browser-fixture`，再通过服务 adapter 启动 `mock` 和 `browser`。必须显式提供当前会话范围内的 `MOCK_CODER_PORT`、`FIXTURE_PORT` 以及 Node 运行时。夹具只含合成 Coder 数据，不能作为真实 Hermes 宿主验收的替代品。
 
