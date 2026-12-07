@@ -9,7 +9,7 @@ const signal = () => new AbortController().signal
 const url = 'https://dump.kidd.one/example'
 const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected
 
-test('上传使用无鉴权头的 multipart 请求，成功结果提示 1 小时过期，并拒绝重定向', async t => {
+test('上传使用无鉴权头的 multipart 请求，成功结果提示 30 分钟过期，并拒绝重定向', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-upload-test-')); t.after(() => rm(dir, { recursive: true, force: true }))
   const path = join(dir, 'hello.txt'); await writeFile(path, 'hello')
   const request: typeof fetch = async (input, init) => {
@@ -20,7 +20,7 @@ test('上传使用无鉴权头的 multipart 请求，成功结果提示 1 小时
     return new Response(url)
   }
   assert.deepEqual(await uploadFile(path, 'original.txt', 'text/plain', signal(), request), {
-    filename: 'original.txt', bytes: 5, url, expiresInHours: 1, message: '上传成功，下载链接将在 1 小时后过期。',
+    filename: 'original.txt', bytes: 5, url, expiresInHours: 0.5, message: '上传成功，下载链接将在 30 分钟后过期。',
   })
   await assert.rejects(uploadFile(path, undefined, undefined, signal(), async () => new Response('private response', { status: 302 })), code('transfer_failed'))
   for (const rejected of ['https://img.kidd.one/a', 'https://dump.kidd.one.evil/a', 'https://evil.example/']) await assert.rejects(uploadFile(path, undefined, undefined, signal(), async () => new Response(rejected)), code('invalid_file_url'))

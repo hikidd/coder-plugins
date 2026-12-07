@@ -43,7 +43,7 @@ try {
     await writeFile(path, bytes, { mode: 0o600 })
     const uploaded = await tool('coder_upload_file', { path, filename: name, contentType: type })
     if (new URL(uploaded.url).origin !== 'https://dump.kidd.one' || uploaded.bytes !== bytes.length) throw new Error('上传返回的服务域名或字节数不一致')
-    if (uploaded.expiresInHours !== 1 || uploaded.message !== '上传成功，下载链接将在 1 小时后过期。') throw new Error('上传结果缺少 1 小时有效期提示')
+    if (uploaded.expiresInHours !== 0.5 || uploaded.message !== '上传成功，下载链接将在 30 分钟后过期。') throw new Error('上传结果缺少 30 分钟有效期提示')
     const downloaded = await tool('coder_download_file', { url: uploaded.url })
     try {
       const actual = await readFile(downloaded.path)

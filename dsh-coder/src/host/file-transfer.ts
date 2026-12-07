@@ -6,7 +6,7 @@ import { AppError } from './errors.ts'
 
 const ORIGIN = 'https://dump.kidd.one'
 export const FILE_LIMIT = 20 * 1024 * 1024 // 插件限制，不代表上游服务限制。
-const LINK_TTL_HOURS = 1
+const LINK_TTL_MINUTES = 30
 const TIMEOUT_MS = 60_000
 const RESPONSE_LIMIT = 4096
 
@@ -67,8 +67,8 @@ export async function uploadFile(path: unknown, name: unknown, contentType: unkn
     const response = await request(ORIGIN + '/', { method: 'POST', body: form, redirect: 'error', signal: active })
     if (response.status !== 200) { await response.body?.cancel().catch(() => {}); throw new AppError('transfer_failed', '文件上传失败。') }
     const url = serviceUrl(await responseText(response, active))
-    return { filename, bytes, url, expiresInHours: LINK_TTL_HOURS,
-      message: `上传成功，下载链接将在 ${LINK_TTL_HOURS} 小时后过期。` }
+    return { filename, bytes, url, expiresInHours: LINK_TTL_MINUTES / 60,
+      message: `上传成功，下载链接将在 ${LINK_TTL_MINUTES} 分钟后过期。` }
   } catch (error) {
     if (active.aborted) cancelled(active)
     if (error instanceof AppError) throw error

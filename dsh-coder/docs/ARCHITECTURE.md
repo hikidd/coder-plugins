@@ -51,7 +51,7 @@
 ## DSH 原生工具
 
 - `src/host/tools.ts`：通过 `ctx.tools.register()` 接入宿主发现、参数校验、执行和 allow/deny/ask 管线；不用 MCP，也没有新增 listener。注册位于 `ctx.inject(['tools'], ...)` 生命周期，未挂载 tools 服务时原面板仍可使用。关闭 terminals 时只保留文件工具。
-- `src/host/file-transfer.ts`：Host 内的固定文件服务封装，上传和下载均免密，均拒绝重定向，限定服务 HTTPS 地址、60 秒超时和每文件 20 MiB 插件限制。下载写入新建私有临时目录，失败删除；成功文件由系统临时目录策略清理。URL 按服务声明 1 小时后过期，持有者可免密下载。文件路径属于 Host，不代表远端 cc 的路径，也不代表模型已读取文件。
+- `src/host/file-transfer.ts`：Host 内的固定文件服务封装，上传和下载均免密，均拒绝重定向，限定服务 HTTPS 地址、60 秒超时和每文件 20 MiB 插件限制。下载写入新建私有临时目录，失败删除；成功文件由系统临时目录策略清理。URL 按服务声明 30 分钟后过期，持有者可免密下载。文件路径属于 Host，不代表远端 cc 的路径，也不代表模型已读取文件。
 - `src/host/session-control.ts`：复用同一个 Auth / TerminalBroker，绑定真实 `exec.agent.id`、登录代次和显式 workspace / agent / slot。每个对话 / 目标保留有界租约，默认空闲 5 分钟；所有视图仍受 15 个 view / 5 个 attachment 上限约束。
 - DSH 默认始终允许控制，读取结果以 `dshAllowed: true` 声明，无授权开关、对话选择或交接接口。模型身份仍只取宿主 `exec.agent.id`，句柄绑定真实对话与登录代次。
 - 不设置跨视图的输入互斥或控制者。每个手动视图独立校验输入序号并去重，Client 串行发送本视图的按键，其他视图和 DSH 不受该发送影响。保留单帧 WebSocket 发送和缓冲上限。

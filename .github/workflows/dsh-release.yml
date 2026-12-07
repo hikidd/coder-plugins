@@ -76,7 +76,7 @@ jobs:
           dsh plugin --profile YOUR_PROFILE add /absolute/path/dsh-coder-VERSION.tgz
           ```
 
-          https://dump.kidd.one 支持免密上传和下载。上传成功会提示下载链接将在 1 小时后过期。
+          https://dump.kidd.one 支持免密上传和下载。上传成功会提示下载链接将在 30 分钟后过期。
           NOTES
           gh release create "$RELEASE_TAG" release-assets/*.tgz release-assets/*.tgz.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "$RELEASE_TAG" \

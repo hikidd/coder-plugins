@@ -20,7 +20,7 @@ Host 配置支持 `directory`、`sessionPrefix`、`tmuxSocket`、`terminals`。�
 
 ## 文件传输
 
-上传和下载均使用 `https://dump.kidd.one`，均免密。上传成功会提示下载链接将在 1 小时后过期，并返回 `expiresInHours: 1`。单文件上限为 20 MiB，传输超时 60 秒。Host 路径指 DSH 宿主上的文件。
+上传和下载均使用 `https://dump.kidd.one`，均免密。上传成功会提示下载链接将在 30 分钟后过期，并返回 `expiresInHours: 0.5`。单文件上限为 20 MiB，传输超时 60 秒。Host 路径指 DSH 宿主上的文件。
 
 ## 开发与发行
 
